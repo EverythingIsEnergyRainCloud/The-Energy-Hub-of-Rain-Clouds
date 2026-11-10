@@ -1,0 +1,406 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedStringList(arr, maxItems, maxItemLen) {
+      return arr is list &&
+             arr.size() <= maxItems &&
+             (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    // --- 1. WORKFLOWS VALIDATION & RULES ---
+    function isValidWorkflow(data) {
+      return data.keys().hasAll([
+               'userId', 'authorName', 'name', 'description', 'automationTrigger',
+               'nodes', 'edges', 'runCount', 'lastOutputPreview', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'authorName', 'name', 'description', 'automationTrigger',
+               'nodes', 'edges', 'runCount', 'lastOutputPreview', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.automationTrigger is string &&
+             data.automationTrigger in ['MANUAL', 'ON_VIDEO_PICK', 'SCHEDULED_DIGEST'] &&
+             data.nodes is list && data.nodes.size() >= 1 && data.nodes.size() <= 15 &&
+             data.nodes[0] is map &&
+             data.edges is list && data.edges.size() <= 25 &&
+             (data.edges.size() == 0 || data.edges[0] is map) &&
+             data.runCount is int && data.runCount >= 0 &&
+             data.lastOutputPreview is string && data.lastOutputPreview.size() <= 2000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /workflows/{workflowId} {
+      allow get: if isSignedIn() && isValidId(workflowId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(workflowId) &&
+                       isValidWorkflow(incoming()) &&
+                       incoming().userId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(workflowId) &&
+                       isValidWorkflow(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Edit workflow graph or settings
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'description', 'automationTrigger', 'nodes', 'edges',
+                           'runCount', 'lastOutputPreview', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(workflowId) && existing().userId == request.auth.uid;
+    }
+
+    // --- 2. CONTENT DIGESTS VALIDATION & RULES ---
+    function isValidContentDigest(data) {
+      return data.keys().hasAll([
+               'userId', 'authorName', 'sourceTitle', 'durationLabel', 'executiveSummary',
+               'themes', 'talkingPoints', 'emergingTrends', 'trendMomentumScore',
+               'voiceoverScript', 'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'authorName', 'sourceTitle', 'durationLabel', 'executiveSummary',
+               'themes', 'talkingPoints', 'emergingTrends', 'trendMomentumScore',
+               'voiceoverScript', 'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.sourceTitle is string && data.sourceTitle.size() >= 1 && data.sourceTitle.size() <= 140 &&
+             data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 60 &&
+             data.executiveSummary is string && data.executiveSummary.size() >= 1 && data.executiveSummary.size() <= 3000 &&
+             isBoundedStringList(data.themes, 10, 120) &&
+             isBoundedStringList(data.talkingPoints, 10, 300) &&
+             isBoundedStringList(data.emergingTrends, 8, 240) &&
+             data.trendMomentumScore is int && data.trendMomentumScore >= 0 && data.trendMomentumScore <= 100 &&
+             data.voiceoverScript is string && data.voiceoverScript.size() <= 4000 &&
+             data.visibility is string && data.visibility in ['private', 'community'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /content_digests/{digestId} {
+      allow get: if isSignedIn() &&
+                    isValidId(digestId) &&
+                    (existing().userId == request.auth.uid || existing().visibility == 'community');
+
+      allow list: if isSignedIn() &&
+                     (existing().userId == request.auth.uid || existing().visibility == 'community');
+
+      allow create: if isSignedIn() &&
+                       isValidId(digestId) &&
+                       isValidContentDigest(incoming()) &&
+                       incoming().userId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(digestId) &&
+                       isValidContentDigest(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Owner updates visibility or polished voiceover script
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'visibility', 'voiceoverScript', 'executiveSummary', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(digestId) && existing().userId == request.auth.uid;
+    }
+
+    // --- 3. COMMUNITY Q&A MODULE VALIDATION & RULES ---
+    function isValidQaItem(data) {
+      return data.keys().hasAll([
+               'digestId', 'digestTitle', 'askerId', 'askerName', 'creatorId',
+               'question', 'answer', 'answeredBy', 'status', 'upvoteCount',
+               'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'digestId', 'digestTitle', 'askerId', 'askerName', 'creatorId',
+               'question', 'answer', 'answeredBy', 'status', 'upvoteCount',
+               'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.digestId) &&
+             data.digestTitle is string && data.digestTitle.size() >= 1 && data.digestTitle.size() <= 140 &&
+             data.askerId is string && data.askerId.size() >= 1 && data.askerId.size() <= 128 &&
+             data.askerName is string && data.askerName.size() >= 1 && data.askerName.size() <= 80 &&
+             data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
+             data.question is string && data.question.size() >= 3 && data.question.size() <= 600 &&
+             data.answer is string && data.answer.size() <= 2000 &&
+             data.answeredBy is string && data.answeredBy.size() <= 80 &&
+             data.status is string && data.status in ['open', 'answered'] &&
+             data.upvoteCount is int && data.upvoteCount >= 0 &&
+             data.visibility is string && data.visibility == 'community' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /qa_items/{qaId} {
+      allow get: if isSignedIn() && isValidId(qaId) && existing().visibility == 'community';
+      allow list: if isSignedIn() && existing().visibility == 'community';
+
+      allow create: if isSignedIn() &&
+                       isValidId(qaId) &&
+                       isValidQaItem(incoming()) &&
+                       incoming().askerId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().answer == '' &&
+                       incoming().upvoteCount == 0 &&
+                       exists(/databases/$(database)/documents/content_digests/$(incoming().digestId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(qaId) &&
+                       isValidQaItem(incoming()) &&
+                       // Terminal State Lock: once 'answered', no further state mutations allowed
+                       existing().status == 'open' &&
+                       incoming().digestId == existing().digestId &&
+                       incoming().askerId == existing().askerId &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Creator or Asker resolves question with answer -> terminal 'answered'
+                         (
+                           (request.auth.uid == existing().creatorId || request.auth.uid == existing().askerId) &&
+                           incoming().status == 'answered' &&
+                           incoming().answer.size() >= 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['answer', 'answeredBy', 'status', 'updatedAt'])
+                         ) ||
+                         // Action 2: Community upvote while question is open
+                         (
+                           incoming().status == 'open' &&
+                           incoming().upvoteCount == existing().upvoteCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['upvoteCount', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(qaId) &&
+                       (existing().askerId == request.auth.uid || existing().creatorId == request.auth.uid);
+    }
+
+    // --- 4. DISCUSSION FORUMS VALIDATION & RULES ---
+    function isValidForumPost(data) {
+      return data.keys().hasAll([
+               'digestId', 'digestTitle', 'userId', 'authorName', 'isCreatorPost',
+               'topicTag', 'body', 'likesCount', 'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'digestId', 'digestTitle', 'userId', 'authorName', 'isCreatorPost',
+               'topicTag', 'body', 'likesCount', 'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.digestId) &&
+             data.digestTitle is string && data.digestTitle.size() >= 1 && data.digestTitle.size() <= 140 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.isCreatorPost is bool &&
+             data.topicTag is string && data.topicTag.size() >= 1 && data.topicTag.size() <= 40 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1500 &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.visibility is string && data.visibility == 'community' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /forum_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && existing().visibility == 'community';
+      allow list: if isSignedIn() && existing().visibility == 'community';
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidForumPost(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       exists(/databases/$(database)/documents/content_digests/$(incoming().digestId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidForumPost(incoming()) &&
+                       incoming().digestId == existing().digestId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Author edits post body
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt'])
+                         ) ||
+                         // Action 2: Community member likes post (+1 increment)
+                         (
+                           incoming().likesCount == existing().likesCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().userId == request.auth.uid;
+    }
+
+    // --- 5. AUDIENCE POLLS & ATOMIC VOTES ---
+    function isValidPoll(data) {
+      return data.keys().hasAll([
+               'digestId', 'digestTitle', 'creatorId', 'creatorName', 'question',
+               'options', 'count0', 'count1', 'count2', 'count3', 'totalVotes',
+               'isClosed', 'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'digestId', 'digestTitle', 'creatorId', 'creatorName', 'question',
+               'options', 'count0', 'count1', 'count2', 'count3', 'totalVotes',
+               'isClosed', 'visibility', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.digestId) &&
+             data.digestTitle is string && data.digestTitle.size() >= 1 && data.digestTitle.size() <= 140 &&
+             data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+             data.question is string && data.question.size() >= 5 && data.question.size() <= 300 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 4 &&
+             data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 120 &&
+             data.count0 is int && data.count0 >= 0 &&
+             data.count1 is int && data.count1 >= 0 &&
+             data.count2 is int && data.count2 >= 0 &&
+             data.count3 is int && data.count3 >= 0 &&
+             data.totalVotes is int && data.totalVotes >= 0 &&
+             data.totalVotes == (data.count0 + data.count1 + data.count2 + data.count3) &&
+             data.isClosed is bool &&
+             data.visibility is string && data.visibility == 'community' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPollVote(data) {
+      return data.keys().hasAll(['pollId', 'userId', 'optionIndex', 'createdAt']) &&
+             data.keys().hasOnly(['pollId', 'userId', 'optionIndex', 'createdAt']) &&
+             isValidId(data.pollId) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.optionIndex is int && data.optionIndex >= 0 && data.optionIndex <= 3 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /polls/{pollId} {
+      allow get: if isSignedIn() && isValidId(pollId) && existing().visibility == 'community';
+      allow list: if isSignedIn() && existing().visibility == 'community';
+
+      allow create: if isSignedIn() &&
+                       isValidId(pollId) &&
+                       isValidPoll(incoming()) &&
+                       incoming().creatorId == request.auth.uid &&
+                       incoming().totalVotes == 0 &&
+                       incoming().isClosed == false &&
+                       exists(/databases/$(database)/documents/content_digests/$(incoming().digestId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(pollId) &&
+                       isValidPoll(incoming()) &&
+                       // Terminal State Lock: closed polls cannot be modified
+                       existing().isClosed == false &&
+                       incoming().digestId == existing().digestId &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Creator closes poll (Terminal State transition)
+                         (
+                           existing().creatorId == request.auth.uid &&
+                           incoming().isClosed == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['isClosed', 'updatedAt'])
+                         ) ||
+                         // Action 2: Voter casts atomic one-time vote paired with /polls/{pollId}/votes/{uid}
+                         (
+                           incoming().isClosed == false &&
+                           incoming().totalVotes == existing().totalVotes + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'count0', 'count1', 'count2', 'count3', 'totalVotes', 'updatedAt'
+                           ]) &&
+                           !exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)) &&
+                           existsAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(pollId) && existing().creatorId == request.auth.uid;
+
+      match /votes/{voterId} {
+        allow get: if isSignedIn() && isValidId(pollId) && request.auth.uid == voterId;
+        allow list: if isSignedIn() && request.auth.uid == voterId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(pollId) &&
+                         request.auth.uid == voterId &&
+                         isValidPollVote(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().pollId == pollId &&
+                         exists(/databases/$(database)/documents/polls/$(pollId));
+
+        allow update, delete: if false;
+      }
+    }
+
+    // --- 6. GEMINI NOTEBOOKS VALIDATION & RULES ---
+    function isValidNotebookEntry(data) {
+      return data.keys().hasAll([
+               'userId', 'title', 'sourcesText', 'studyGuide',
+               'audioOverviewScript', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'title', 'sourcesText', 'studyGuide',
+               'audioOverviewScript', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.sourcesText is string && data.sourcesText.size() >= 1 && data.sourcesText.size() <= 15000 &&
+             data.studyGuide is string && data.studyGuide.size() <= 8000 &&
+             data.audioOverviewScript is string && data.audioOverviewScript.size() <= 6000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /notebooks/{notebookId} {
+      allow get: if isSignedIn() && isValidId(notebookId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(notebookId) &&
+                       isValidNotebookEntry(incoming()) &&
+                       incoming().userId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(notebookId) &&
+                       isValidNotebookEntry(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'sourcesText', 'studyGuide', 'audioOverviewScript', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(notebookId) && existing().userId == request.auth.uid;
+    }
+  }
+}

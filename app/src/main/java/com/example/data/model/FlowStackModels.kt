@@ -1,0 +1,312 @@
+package com.example.data.model
+
+import android.graphics.Bitmap
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+enum class AiServiceType(
+    val displayName: String,
+    val defaultModel: String,
+    val badgeCode: String,
+    val defaultPrompt: String
+) {
+    VIDEO_INGESTION(
+        "Video Ingestion",
+        "gemini-3.8-flash",
+        "INGEST",
+        "Extract structured timeline observations, visual cues, and core context from incoming video frames and transcript."
+    ),
+    CONTENT_ANALYSIS(
+        "Content Analysis",
+        "gemini-3.8-flash",
+        "ANALYZE",
+        "Identify crucial themes, audience pain points, and high-retention talking points."
+    ),
+    LLM_SUMMARIZATION(
+        "LLM Summarization",
+        "gemini-3.8-flash",
+        "SUMMARY",
+        "Distill complex multi-topic input into a crisp, executive creator digest."
+    ),
+    TREND_DETECTOR(
+        "Trend Radar",
+        "gemini-3.8-flash",
+        "TRENDS",
+        "Detect emerging industry trends, rising keywords, and audience momentum signals."
+    ),
+    VOICEOVER_GENERATION(
+        "Voiceover Polish",
+        "gemini-3.8-flash",
+        "VOICE",
+        "Write a natural, anxiety-free off-screen voiceover narration script with breath pacing."
+    ),
+    NANOBANANA_PHOTO(
+        "NanoBanana Photo",
+        "gemini-nano-banana-2.1",
+        "IMAGE",
+        "Synthesize a vivid studio thumbnail or visual keyframe matching the upstream narrative."
+    ),
+    VIDEO_CLIP_GEN(
+        "Video Clip Director",
+        "gemini-3.8-flash",
+        "VIDEO",
+        "Transform text or keyframes into a 3-scene motion storyboard with captions and camera vectors."
+    ),
+    GEMINI_NOTEBOOK(
+        "Gemini Notebook",
+        "gemini-3.8-flash",
+        "NOTEBOOK",
+        "Synthesize source-grounded study notes, citations, and dual-host audio overview dialogue."
+    ),
+    CLAUDE_CODE(
+        "Claude Code",
+        "claude-sonnet-4-20250514",
+        "CODE",
+        "Generate clean automation scripts, webhook handlers, or structured workflow code."
+    ),
+    SUNO_MUSIC_PLAYER(
+        "Suno Soundtrack",
+        "gemini-3.8-flash",
+        "MUSIC",
+        "Compose mood-matched soundtrack prompts, BPM cues, and harmonic backing track parameters."
+    ),
+    SESAME_VOICE_AGENT(
+        "Sesame Voice Agent",
+        "gemini-3.8-flash",
+        "SESAME",
+        "Transform insights into a warm, emotionally expressive conversational voice co-host dialogue with natural turn-taking cues."
+    ),
+    VIRTUAL_EXPLORERS(
+        "Rain Cloud & Zeus",
+        "gemini-3.8-flash",
+        "DUO",
+        "Have virtual characters Rain Cloud and her dog Zeus explore the incoming website or content resource and discuss key takeaways together."
+    ),
+    COMMUNITY_PUBLISHER(
+        "Community Hub",
+        "gemini-3.5-flash-lite",
+        "SOCIAL",
+        "Generate an engaging community Q&A starter and audience poll from the summarized insights."
+    );
+
+    companion object {
+        fun fromNameSafe(name: String): AiServiceType =
+            entries.firstOrNull { it.name == name } ?: LLM_SUMMARIZATION
+    }
+}
+
+enum class NodeRunStatus {
+    IDLE, RUNNING, COMPLETED, ERROR
+}
+
+data class WorkflowNodeData(
+    val nodeId: String = "",
+    val serviceType: String = AiServiceType.VIDEO_INGESTION.name,
+    val label: String = "Video Ingestion",
+    val modelName: String = "gemini-3.8-flash",
+    val systemInstruction: String = "",
+    val temperatureTenths: Long = 7L,
+    val posX: Double = 60.0,
+    val posY: Double = 80.0
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "nodeId" to nodeId,
+        "serviceType" to serviceType,
+        "label" to label,
+        "modelName" to modelName,
+        "systemInstruction" to systemInstruction,
+        "temperatureTenths" to temperatureTenths,
+        "posX" to posX,
+        "posY" to posY
+    )
+
+    companion object {
+        fun fromMap(map: Map<*, *>): WorkflowNodeData = WorkflowNodeData(
+            nodeId = map["nodeId"] as? String ?: "",
+            serviceType = map["serviceType"] as? String ?: AiServiceType.LLM_SUMMARIZATION.name,
+            label = map["label"] as? String ?: "AI Service",
+            modelName = map["modelName"] as? String ?: "gemini-3.8-flash",
+            systemInstruction = map["systemInstruction"] as? String ?: "",
+            temperatureTenths = (map["temperatureTenths"] as? Number)?.toLong() ?: 7L,
+            posX = (map["posX"] as? Number)?.toDouble() ?: 60.0,
+            posY = (map["posY"] as? Number)?.toDouble() ?: 80.0
+        )
+    }
+}
+
+data class WorkflowEdgeData(
+    val edgeId: String = "",
+    val fromNodeId: String = "",
+    val toNodeId: String = ""
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "edgeId" to edgeId,
+        "fromNodeId" to fromNodeId,
+        "toNodeId" to toNodeId
+    )
+
+    companion object {
+        fun fromMap(map: Map<*, *>): WorkflowEdgeData = WorkflowEdgeData(
+            edgeId = map["edgeId"] as? String ?: "",
+            fromNodeId = map["fromNodeId"] as? String ?: "",
+            toNodeId = map["toNodeId"] as? String ?: ""
+        )
+    }
+}
+
+@IgnoreExtraProperties
+data class Workflow(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val name: String = "",
+    val description: String = "",
+    val automationTrigger: String = "MANUAL",
+    val nodes: List<Map<String, Any>> = emptyList(),
+    val edges: List<Map<String, Any>> = emptyList(),
+    val runCount: Long = 0L,
+    val lastOutputPreview: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedNodes(): List<WorkflowNodeData> = nodes.map { WorkflowNodeData.fromMap(it) }
+    fun parsedEdges(): List<WorkflowEdgeData> = edges.map { WorkflowEdgeData.fromMap(it) }
+}
+
+@IgnoreExtraProperties
+data class ContentDigest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val sourceTitle: String = "",
+    val durationLabel: String = "",
+    val executiveSummary: String = "",
+    val themes: List<String> = emptyList(),
+    val talkingPoints: List<String> = emptyList(),
+    val emergingTrends: List<String> = emptyList(),
+    val trendMomentumScore: Long = 0L,
+    val voiceoverScript: String = "",
+    val visibility: String = "community",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@IgnoreExtraProperties
+data class QaItem(
+    @DocumentId val id: String = "",
+    val digestId: String = "",
+    val digestTitle: String = "",
+    val askerId: String = "",
+    val askerName: String = "",
+    val creatorId: String = "",
+    val question: String = "",
+    val answer: String = "",
+    val answeredBy: String = "",
+    val status: String = "open",
+    val upvoteCount: Long = 0L,
+    val visibility: String = "community",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@IgnoreExtraProperties
+data class ForumPost(
+    @DocumentId val id: String = "",
+    val digestId: String = "",
+    val digestTitle: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val isCreatorPost: Boolean = false,
+    val topicTag: String = "Key Takeaway",
+    val body: String = "",
+    val likesCount: Long = 0L,
+    val visibility: String = "community",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@IgnoreExtraProperties
+data class Poll(
+    @DocumentId val id: String = "",
+    val digestId: String = "",
+    val digestTitle: String = "",
+    val creatorId: String = "",
+    val creatorName: String = "",
+    val question: String = "",
+    val options: List<String> = emptyList(),
+    val count0: Long = 0L,
+    val count1: Long = 0L,
+    val count2: Long = 0L,
+    val count3: Long = 0L,
+    val totalVotes: Long = 0L,
+    val isClosed: Boolean = false,
+    val visibility: String = "community",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun countForOption(index: Int): Long = when (index) {
+        0 -> count0
+        1 -> count1
+        2 -> count2
+        3 -> count3
+        else -> 0L
+    }
+}
+
+@IgnoreExtraProperties
+data class NotebookEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val sourcesText: String = "",
+    val studyGuide: String = "",
+    val audioOverviewScript: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class VideoStoryboardScene(
+    val index: Int,
+    val caption: String,
+    val visualPrompt: String,
+    val motionType: String, // ZOOM_IN, PAN_RIGHT, ZOOM_OUT
+    val narration: String,
+    val bitmap: Bitmap? = null
+)
+
+data class SunoTrackItem(
+    val id: String,
+    val title: String,
+    val styleTags: String,
+    val bpm: Int,
+    val lyricsOrNotes: String,
+    val audioSourcePathOrUrl: String,
+    val isLocalFile: Boolean
+)
+
+data class SesameChatTurn(
+    val id: String,
+    val speaker: String,
+    val isUser: Boolean,
+    val message: String
+)
+
+data class ExplorerDialogueLine(
+    val id: String,
+    val speaker: String,
+    val isZeus: Boolean,
+    val gestureCue: String,
+    val text: String
+)
+
+data class ExplorerPortalStop(
+    val id: String,
+    val title: String,
+    val category: String,
+    val urlOrWorkspaceKey: String,
+    val isExternalWebsite: Boolean,
+    val description: String
+)
+

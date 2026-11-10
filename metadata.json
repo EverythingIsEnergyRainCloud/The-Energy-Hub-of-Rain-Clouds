@@ -1,0 +1,6 @@
+{
+  "name": "FlowStack",
+  "description": "Visual AI workflow stacker, video content overload agent, off-screen voiceover studio, and real-time community Q&A, forums, and polling hub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

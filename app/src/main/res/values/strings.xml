@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">FlowStack</string>
+    <string name="auth_headline">Stack AI Services. Reclaim Creator Focus.</string>
+    <string name="auth_subheadline">Build visual LLM pipelines, tame long-video overload with trend extraction and off-screen voiceovers, generate NanoBanana visuals &amp; video clips, and engage your community.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="nav_canvas">Stacker</string>
+    <string name="nav_agent">Overload</string>
+    <string name="nav_medialab">Media Lab</string>
+    <string name="nav_explorer">Explorers</string>
+    <string name="nav_community">Community</string>
+</resources>

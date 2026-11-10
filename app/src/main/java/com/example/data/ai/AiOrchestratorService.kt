@@ -1,0 +1,703 @@
+package com.example.data.ai
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.example.BuildConfig
+import com.example.data.model.AiServiceType
+import com.example.data.model.ContentDigest
+import com.example.data.model.ExplorerDialogueLine
+import com.example.data.model.NodeRunStatus
+import com.example.data.model.VideoStoryboardScene
+import com.example.data.model.WorkflowEdgeData
+import com.example.data.model.WorkflowNodeData
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.ImagePart
+import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val TAG = "AiOrchestratorService"
+
+data class OverloadAnalysisResult(
+    val executiveSummary: String,
+    val themes: List<String>,
+    val talkingPoints: List<String>,
+    val emergingTrends: List<String>,
+    val trendMomentumScore: Int,
+    val voiceoverScript: String,
+    val suggestedPollQuestion: String,
+    val suggestedPollOptions: List<String>
+)
+
+data class NotebookSynthesisResult(
+    val studyGuide: String,
+    val audioOverviewScript: String
+)
+
+data class SunoCompositionResult(
+    val trackTitle: String,
+    val styleTags: String,
+    val recommendedBpm: Int,
+    val lyricsAndStructure: String
+)
+
+class AiOrchestratorService {
+
+    private val flashModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel("gemini-3.8-flash")
+    }
+
+    private val flashLiteModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel("gemini-3.5-flash-lite")
+    }
+
+    private val argonModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel("gemini-4-argon")
+    }
+
+    private val nanoBananaModel: GenerativeModel by lazy {
+        val config = generationConfig {
+            responseModalities = listOf(ResponseModality.IMAGE)
+        }
+        Firebase.ai.generativeModel(
+            modelName = "gemini-nano-banana-2.1",
+            generationConfig = config
+        )
+    }
+
+    private val overloadJsonModel: GenerativeModel by lazy {
+        val schema = Schema.obj(
+            properties = mapOf(
+                "executiveSummary" to Schema.string("Concise 3-5 sentence summary of the video content"),
+                "themes" to Schema.array(Schema.string(), "4 to 6 crucial themes identified in the video"),
+                "talkingPoints" to Schema.array(Schema.string(), "4 to 6 actionable talking points extracted"),
+                "emergingTrends" to Schema.array(Schema.string(), "3 to 5 emerging trends detected with brief rationale"),
+                "trendMomentumScore" to Schema.integer("Estimated audience trend momentum score from 0 to 100"),
+                "voiceoverScript" to Schema.string("Polished, natural off-screen voiceover script with [Pause] cues so the creator avoids live-streaming anxiety"),
+                "suggestedPollQuestion" to Schema.string("Engaging audience poll question based on the video summary"),
+                "suggestedPollOptions" to Schema.array(Schema.string(), "3 concise poll options for the community")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
+    private val storyboardJsonModel: GenerativeModel by lazy {
+        val sceneSchema = Schema.obj(
+            properties = mapOf(
+                "caption" to Schema.string("Punchy on-screen lower-third caption under 70 chars"),
+                "visualPrompt" to Schema.string("Detailed visual scene prompt for image synthesis, no text in image"),
+                "motionType" to Schema.enumeration(listOf("ZOOM_IN", "PAN_RIGHT", "ZOOM_OUT"), "Camera motion style"),
+                "narration" to Schema.string("Spoken voiceover line for this scene")
+            )
+        )
+        val rootSchema = Schema.obj(
+            properties = mapOf(
+                "scenes" to Schema.array(sceneSchema, "Exactly 3 sequential cinematic scenes")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = rootSchema
+            }
+        )
+    }
+
+    private val notebookJsonModel: GenerativeModel by lazy {
+        val schema = Schema.obj(
+            properties = mapOf(
+                "studyGuide" to Schema.string("Structured markdown-free synthesis with Key Insights, Source Connections, and FAQ"),
+                "audioOverviewScript" to Schema.string("Natural two-host conversational audio overview (Host A and Host B) unpacking the sources")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
+    private val sunoComposerModel: GenerativeModel by lazy {
+        val schema = Schema.obj(
+            properties = mapOf(
+                "trackTitle" to Schema.string("Catchy title for the creator soundtrack"),
+                "styleTags" to Schema.string("Comma-separated Suno style tags (genre, instruments, mood)"),
+                "recommendedBpm" to Schema.integer("Tempo in BPM between 72 and 140"),
+                "lyricsAndStructure" to Schema.string("Structured [Intro], [Verse], [Chorus], [Outro] cues or instrumental arrangement notes")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
+    private val explorerBanterJsonModel: GenerativeModel by lazy {
+        val turnSchema = Schema.obj(
+            properties = mapOf(
+                "speaker" to Schema.enumeration(listOf("Rain Cloud", "Zeus"), "Character speaking this line"),
+                "gestureCue" to Schema.string("Short expressive character action or posture cue under 60 chars"),
+                "text" to Schema.string("Natural spoken observation or reply (1 to 3 sentences, no markdown)")
+            )
+        )
+        val rootSchema = Schema.obj(
+            properties = mapOf(
+                "dialogue" to Schema.array(turnSchema, "4 to 6 lively alternating turns between Rain Cloud and Zeus")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = rootSchema
+            }
+        )
+    }
+
+    private fun resolveTextModel(modelName: String): GenerativeModel = when {
+        modelName.contains("lite", ignoreCase = true) -> flashLiteModel
+        modelName.contains("argon", ignoreCase = true) -> argonModel
+        else -> flashModel
+    }
+
+    fun isAnthropicConfigured(): Boolean {
+        val key = BuildConfig.ANTHROPIC_API_KEY
+        return key.isNotBlank() && key != "YOUR_ANTHROPIC_API_KEY"
+    }
+
+    // 1. Long Video Content Overload Agent (Multimodal Keyframes + Transcript/Context)
+    suspend fun analyzeVideoOverload(
+        sourceTitle: String,
+        durationLabel: String,
+        transcriptOrContext: String,
+        keyframes: List<Bitmap>
+    ): OverloadAnalysisResult {
+        val response = withTimeout(60_000L) {
+            overloadJsonModel.generateContent(
+                content {
+                    keyframes.take(4).forEach { frame ->
+                        image(frame)
+                    }
+                    text(
+                        """
+                        You are an expert Content Overload Management AI Agent for digital creators.
+                        Analyze this long-form video input:
+                        Title: $sourceTitle
+                        Duration: $durationLabel
+                        Transcript / Creator Notes:
+                        $transcriptOrContext
+                        
+                        1. Produce a concise executiveSummary that eliminates content overload.
+                        2. Identify 4-6 crucial themes and 4-6 high-impact talkingPoints.
+                        3. Detect 3-5 emergingTrends in the content and score trendMomentumScore (0-100).
+                        4. Write a warm, polished off-screen voiceoverScript (120-200 words) with natural pacing so the creator can record audio calmly off-camera without live-streaming anxiety.
+                        5. Suggest 1 community poll question with 3 options.
+                        """.trimIndent()
+                    )
+                }
+            )
+        }
+        val rawJson = response.text ?: throw IllegalStateException("AI Overload Agent returned empty JSON.")
+        val json = JSONObject(rawJson)
+        return OverloadAnalysisResult(
+            executiveSummary = json.optString("executiveSummary"),
+            themes = json.optJSONArray("themes").toStringList(),
+            talkingPoints = json.optJSONArray("talkingPoints").toStringList(),
+            emergingTrends = json.optJSONArray("emergingTrends").toStringList(),
+            trendMomentumScore = json.optInt("trendMomentumScore", 82).coerceIn(0, 100),
+            voiceoverScript = json.optString("voiceoverScript"),
+            suggestedPollQuestion = json.optString("suggestedPollQuestion", "Which takeaway resonated most with you?"),
+            suggestedPollOptions = json.optJSONArray("suggestedPollOptions").toStringList().ifEmpty {
+                listOf("Core Strategy", "Emerging Trends", "Actionable Workflow")
+            }
+        )
+    }
+
+    // 2. NanoBanana Photo Generation & Editing
+    suspend fun generateNanoBananaImage(prompt: String, inputBitmap: Bitmap? = null): Bitmap {
+        val response = withTimeout(60_000L) {
+            if (inputBitmap != null) {
+                nanoBananaModel.generateContent(
+                    content {
+                        image(inputBitmap)
+                        text(prompt)
+                    }
+                )
+            } else {
+                nanoBananaModel.generateContent(prompt)
+            }
+        }
+        val imagePart = response.candidates.firstOrNull()
+            ?.content?.parts?.filterIsInstance<ImagePart>()
+            ?.firstOrNull()
+        return imagePart?.image
+            ?: throw IllegalStateException("NanoBanana model did not return an image. Ensure billing/quota allows image generation.")
+    }
+
+    // 3. Text-to-Video (Blog/Script/Product -> Short Video) & Animate Image-to-Video
+    suspend fun generateVideoStoryboardWithFrames(
+        promptOrScript: String,
+        seedImage: Bitmap?,
+        onProgress: (String) -> Unit
+    ): List<VideoStoryboardScene> {
+        onProgress("Directing 3-scene motion storyboard with Gemini Omni Flash...")
+        val storyboardResp = withTimeout(60_000L) {
+            storyboardJsonModel.generateContent(
+                content {
+                    if (seedImage != null) {
+                        image(seedImage)
+                        text(
+                            """
+                            Animate this reference image into a cohesive 3-scene motion video sequence.
+                            User direction / story: $promptOrScript
+                            Create 3 progressive visual scenes that bring this image to life with cinematic camera motion, concise captions, and voiceover narration.
+                            """.trimIndent()
+                        )
+                    } else {
+                        text(
+                            """
+                            Turn this blog post, script, or product description into a punchy 3-scene short video clip:
+                            $promptOrScript
+                            Design 3 vivid visual scenes with camera motion vectors, short lower-third captions, and spoken voiceover narration.
+                            """.trimIndent()
+                        )
+                    }
+                }
+            )
+        }
+
+        val rawJson = storyboardResp.text ?: throw IllegalStateException("Failed to generate video storyboard.")
+        val scenesArray = JSONObject(rawJson).getJSONArray("scenes")
+        val plannedScenes = (0 until minOf(3, scenesArray.length())).map { idx ->
+            val obj = scenesArray.getJSONObject(idx)
+            VideoStoryboardScene(
+                index = idx,
+                caption = obj.optString("caption", "Scene ${idx + 1}"),
+                visualPrompt = obj.optString("visualPrompt", promptOrScript),
+                motionType = obj.optString("motionType", "ZOOM_IN"),
+                narration = obj.optString("narration", "")
+            )
+        }
+
+        // Synthesize visual frames via NanoBanana 2.1
+        return plannedScenes.mapIndexed { idx, scene ->
+            onProgress("Synthesizing frame ${idx + 1}/${plannedScenes.size} with NanoBanana 2.1...")
+            val frameBitmap = if (idx == 0 && seedImage != null) {
+                // Keep Scene 1 anchored to user's reference photo or subtle motion evolution
+                generateNanoBananaImage(
+                    "Cinematic 16:9 widescreen motion frame 1 bringing this scene to life: ${scene.visualPrompt}",
+                    seedImage
+                )
+            } else if (seedImage != null) {
+                generateNanoBananaImage(
+                    "Cinematic sequential frame ${idx + 1} continuing motion from this reference image: ${scene.visualPrompt}",
+                    seedImage
+                )
+            } else {
+                generateNanoBananaImage(
+                    "Cinematic high-detail studio visual, cohesive color grading, no text: ${scene.visualPrompt}",
+                    null
+                )
+            }
+            scene.copy(bitmap = frameBitmap)
+        }
+    }
+
+    // 4. Visual Workflow Stack Execution (Topological DAG Runner)
+    suspend fun executeVisualWorkflowStack(
+        nodes: List<WorkflowNodeData>,
+        edges: List<WorkflowEdgeData>,
+        initialInput: String,
+        attachedFrame: Bitmap?,
+        onNodeStatusChanged: (nodeId: String, status: NodeRunStatus, nodeOutput: String?) -> Unit
+    ): Pair<String, Bitmap?> {
+        val orderedNodes = topologicalSort(nodes, edges)
+        var runningContext = initialInput
+        var generatedBitmap: Bitmap? = attachedFrame
+
+        for (node in orderedNodes) {
+            onNodeStatusChanged(node.nodeId, NodeRunStatus.RUNNING, null)
+            val serviceType = AiServiceType.fromNameSafe(node.serviceType)
+            val instruction = node.systemInstruction.ifBlank { serviceType.defaultPrompt }
+
+            try {
+                if (serviceType == AiServiceType.NANOBANANA_PHOTO) {
+                    val imgPrompt = "$instruction\nContext: ${runningContext.take(600)}"
+                    val bmp = generateNanoBananaImage(imgPrompt, generatedBitmap)
+                    generatedBitmap = bmp
+                    val note = "[NanoBanana 2.1] Synthesized ${bmp.width}x${bmp.height} visual asset."
+                    runningContext += "\n\n--- ${node.label} ---\n$note"
+                    onNodeStatusChanged(node.nodeId, NodeRunStatus.COMPLETED, note)
+                } else if (serviceType == AiServiceType.CLAUDE_CODE && isAnthropicConfigured()) {
+                    val codeOut = callAnthropicMessagesApi(
+                        systemPrompt = instruction,
+                        userPrompt = runningContext.take(4000)
+                    )
+                    runningContext = codeOut
+                    onNodeStatusChanged(node.nodeId, NodeRunStatus.COMPLETED, codeOut)
+                } else {
+                    val model = resolveTextModel(node.modelName)
+                    val stepOutput = withTimeout(60_000L) {
+                        val resp = if (generatedBitmap != null && serviceType == AiServiceType.VIDEO_INGESTION) {
+                            model.generateContent(
+                                content {
+                                    image(generatedBitmap!!)
+                                    text("$instruction\n\nInput Data:\n$runningContext")
+                                }
+                            )
+                        } else {
+                            model.generateContent(
+                                """
+                                AI Service Role: ${serviceType.displayName}
+                                Specific Node Instruction: $instruction
+                                
+                                Upstream Pipeline Payload:
+                                $runningContext
+                                """.trimIndent()
+                            )
+                        }
+                        resp.text?.trim().orEmpty()
+                    }
+                    if (stepOutput.isBlank()) {
+                        throw IllegalStateException("Node '${node.label}' returned an empty response.")
+                    }
+                    runningContext = stepOutput
+                    onNodeStatusChanged(node.nodeId, NodeRunStatus.COMPLETED, stepOutput)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Workflow node ${node.label} failed", e)
+                onNodeStatusChanged(node.nodeId, NodeRunStatus.ERROR, e.localizedMessage)
+                throw e
+            }
+        }
+        return runningContext to generatedBitmap
+    }
+
+    // 5. Grounded Q&A Answer Helper for Community Digests
+    suspend fun generateGroundedAnswer(digest: ContentDigest, question: String): String {
+        val response = withTimeout(60_000L) {
+            flashModel.generateContent(
+                """
+                Answer this community question concisely and helpfully using the creator's video digest below.
+                Video Title: ${digest.sourceTitle}
+                Executive Summary: ${digest.executiveSummary}
+                Themes: ${digest.themes.joinToString(", ")}
+                Talking Points: ${digest.talkingPoints.joinToString(" | ")}
+                Emerging Trends: ${digest.emergingTrends.joinToString(" | ")}
+                
+                Community Question: $question
+                """.trimIndent()
+            )
+        }
+        return response.text?.trim()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Model returned an empty answer.")
+    }
+
+    // 6. Gemini Notebook Synthesis & Source Q&A
+    suspend fun synthesizeNotebook(title: String, sourcesText: String): NotebookSynthesisResult {
+        val response = withTimeout(60_000L) {
+            notebookJsonModel.generateContent(
+                """
+                Synthesize a comprehensive Gemini Notebook workspace for: "$title"
+                Sources:
+                $sourcesText
+                
+                1. Provide a structured studyGuide with Executive Summary, Core Citations/Facts, and 3 Deep-Dive Questions.
+                2. Write a lively 2-host Audio Overview dialogue (Host A & Host B) unpacking the most surprising connections across the sources.
+                """.trimIndent()
+            )
+        }
+        val raw = response.text ?: throw IllegalStateException("Empty notebook synthesis response.")
+        val json = JSONObject(raw)
+        return NotebookSynthesisResult(
+            studyGuide = json.optString("studyGuide"),
+            audioOverviewScript = json.optString("audioOverviewScript")
+        )
+    }
+
+    suspend fun askNotebookQuestion(sourcesText: String, question: String): String {
+        val response = withTimeout(60_000L) {
+            flashModel.generateContent(
+                """
+                Ground your answer strictly in the provided notebook sources. Quote or reference specific points where relevant.
+                Sources:
+                $sourcesText
+                
+                Question: $question
+                """.trimIndent()
+            )
+        }
+        return response.text?.trim()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Empty notebook answer.")
+    }
+
+    // 7. Claude Code / Code Architect Execution
+    suspend fun generateCodeSolution(
+        taskPrompt: String,
+        languageOrStack: String,
+        useAnthropicDirect: Boolean
+    ): String {
+        val sys = "You are an elite software & AI automation engineer specializing in $languageOrStack. Return clean, production-ready code with brief architectural notes."
+        return if (useAnthropicDirect && isAnthropicConfigured()) {
+            callAnthropicMessagesApi(systemPrompt = sys, userPrompt = taskPrompt)
+        } else {
+            val response = withTimeout(60_000L) {
+                flashModel.generateContent("$sys\n\nTask:\n$taskPrompt")
+            }
+            response.text?.trim()?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Code generation returned empty output.")
+        }
+    }
+
+    // 8. Suno Music Style & Lyric Composer
+    suspend fun composeSunoPrompt(moodAndTopic: String): SunoCompositionResult {
+        val response = withTimeout(60_000L) {
+            sunoComposerModel.generateContent(
+                """
+                Compose a creator-ready Suno music prompt, style tags, BPM, and structured lyrics/arrangement cues for:
+                $moodAndTopic
+                """.trimIndent()
+            )
+        }
+        val raw = response.text ?: throw IllegalStateException("Empty Suno composition response.")
+        val json = JSONObject(raw)
+        return SunoCompositionResult(
+            trackTitle = json.optString("trackTitle", "Midnight Creator Flow"),
+            styleTags = json.optString("styleTags", "lofi chillhop, warm rhodes, subtle vinyl crackle, deep bass"),
+            recommendedBpm = json.optInt("recommendedBpm", 92).coerceIn(70, 150),
+            lyricsAndStructure = json.optString("lyricsAndStructure")
+        )
+    }
+
+    // 9. Sesame Conversational Voice Presence Agent (Multi-turn natural spoken dialogue)
+    suspend fun runSesameAgentTurn(
+        personaName: String,
+        personaStyle: String,
+        priorTurns: List<Pair<Boolean, String>>,
+        userUtterance: String
+    ): String {
+        val chatHistory = buildList {
+            add(
+                content("user") {
+                    text(
+                        "Act as $personaName, a Sesame-style conversational voice presence co-host ($personaStyle). " +
+                            "Speak naturally, warmly, and concisely in 2 to 4 spoken sentences as a supportive off-screen studio partner. " +
+                            "Avoid markdown bullets, headings, or asterisks so your reply sounds completely natural when spoken aloud."
+                    )
+                }
+            )
+            add(
+                content("model") {
+                    text("Hey! I'm right here with you in the studio. What are we unpacking today?")
+                }
+            )
+            priorTurns.takeLast(10).forEach { (isUser, msg) ->
+                add(content(if (isUser) "user" else "model") { text(msg) })
+            }
+        }
+        val chat = flashModel.startChat(history = chatHistory)
+        val response = withTimeout(60_000L) {
+            chat.sendMessage(userUtterance)
+        }
+        return response.text?.trim()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sesame agent returned an empty spoken turn.")
+    }
+
+    // 10. Rain Cloud & Zeus Virtual Platform Explorer Banter + NanoBanana Scene Snapshot
+    suspend fun generateRainAndZeusDialogue(
+        resourceTitle: String,
+        resourceCategory: String,
+        observedContent: String,
+        rainOutfit: String,
+        zeusGear: String,
+        userFocusPrompt: String = ""
+    ): List<ExplorerDialogueLine> {
+        val prompt = """
+            You are writing a lively, insightful back-and-forth conversation between two virtual explorer characters navigating websites and resources inside the FlowStack virtual studio:
+            1. Rain Cloud: Petite 5'7" (100lb small frame, long legs, size S shirt, size 0 pants, size 9 sneakers) creative AI strategist with short tousled dark hair and hazel eyes, currently wearing: $rainOutfit. Sharp-eyed, imaginative, warm, and curious.
+            2. Zeus: Her loyal 60lb spotted white-and-caramel hound-pointer dog (one ear flopped, one ear perked, white forehead blaze, freckled snout, med-lg paws, silver bone tag), wearing: $zeusGear with a smart collar translator badge so he talks right alongside Rain Cloud! Perceptive, enthusiastic, playfully observant, and fiercely supportive.
+
+            They just arrived at this resource / website:
+            - Resource: $resourceTitle ($resourceCategory)
+            - Content They Are Observing Right Now:
+            ${observedContent.take(3200)}
+            ${if (userFocusPrompt.isNotBlank()) "\nCreator Direction / Question for Rain Cloud & Zeus: $userFocusPrompt" else ""}
+
+            Write 4 to 6 alternating turns where Rain Cloud and Zeus react directly to specific details in the observed content, point out creative angles or workflow ideas, and include short charming gestureCues (e.g., "adjusts indigo hat & zooms browser", "perks one ear & taps med-lg paw on node", "wags white-tipped tail"). Keep spoken text natural with zero markdown asterisks.
+        """.trimIndent()
+
+        val response = withTimeout(60_000L) {
+            explorerBanterJsonModel.generateContent(prompt)
+        }
+        val raw = response.text ?: throw IllegalStateException("Empty dialogue from Rain Cloud & Zeus.")
+        val arr = JSONObject(raw).optJSONArray("dialogue") ?: JSONArray()
+        val parsed = (0 until arr.length()).mapNotNull { idx ->
+            val item = arr.optJSONObject(idx) ?: return@mapNotNull null
+            val speaker = item.optString("speaker", if (idx % 2 == 0) "Rain Cloud" else "Zeus")
+            val isZeus = speaker.contains("Zeus", ignoreCase = true)
+            val text = item.optString("text").trim()
+            if (text.isBlank()) null else ExplorerDialogueLine(
+                id = "line_${System.currentTimeMillis()}_$idx",
+                speaker = if (isZeus) "Zeus" else "Rain Cloud",
+                isZeus = isZeus,
+                gestureCue = item.optString(
+                    "gestureCue",
+                    if (isZeus) "perks one ear & wags tail" else "points holographic tablet"
+                ),
+                text = text
+            )
+        }
+        if (parsed.isEmpty()) {
+            throw IllegalStateException("Could not parse Rain Cloud & Zeus commentary.")
+        }
+        return parsed
+    }
+
+    suspend fun generateExplorerScenePostcard(
+        resourceTitle: String,
+        rainOutfit: String,
+        zeusGear: String,
+        sceneHighlight: String
+    ): Bitmap {
+        val visualPrompt = """
+            Stylized 3D virtual world widescreen scene (no text in image):
+            Rain Cloud (slender petite 5'7" 100lb young woman with noticeably long legs, short tousled dark brown hair, hazel eyes, wearing $rainOutfit and size 9 sneakers)
+            and her 60lb dog Zeus (white spotted body, golden-caramel head with white forehead blaze and freckled white muzzle, one ear flopped and one ear perked, med-lg paws, silver bone tag, wearing Large $zeusGear)
+            exploring a luminous holographic portal representing "$resourceTitle" — $sceneHighlight.
+            Warm amber and electric cyan studio lighting on a midnight slate walkway, expressive animated camaraderie.
+        """.trimIndent()
+        return generateNanoBananaImage(visualPrompt, null)
+    }
+
+    private suspend fun callAnthropicMessagesApi(systemPrompt: String, userPrompt: String): String =
+        withContext(Dispatchers.IO) {
+            withTimeout(60_000L) {
+                val apiKey = BuildConfig.ANTHROPIC_API_KEY
+                if (apiKey.isBlank() || apiKey == "YOUR_ANTHROPIC_API_KEY") {
+                    throw IllegalStateException("ANTHROPIC_API_KEY is not configured. Add it in the Secrets panel in AI Studio.")
+                }
+                val url = URL("https://api.anthropic.com/v1/messages")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20_000
+                    readTimeout = 55_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("x-api-key", apiKey)
+                    setRequestProperty("anthropic-version", "2023-06-01")
+                }
+                val bodyJson = JSONObject().apply {
+                    put("model", "claude-sonnet-4-20250514")
+                    put("max_tokens", 2048)
+                    put("system", systemPrompt)
+                    put(
+                        "messages",
+                        JSONArray().put(
+                            JSONObject().apply {
+                                put("role", "user")
+                                put("content", userPrompt)
+                            }
+                        )
+                    )
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(bodyJson.toString())
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val responseBody = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                if (code !in 200..299) {
+                    throw IllegalStateException("Anthropic API HTTP $code: $responseBody")
+                }
+                val parsed = JSONObject(responseBody)
+                val contentArr = parsed.optJSONArray("content")
+                val sb = StringBuilder()
+                if (contentArr != null) {
+                    for (i in 0 until contentArr.length()) {
+                        val block = contentArr.getJSONObject(i)
+                        if (block.optString("type") == "text") {
+                            sb.append(block.optString("text"))
+                        }
+                    }
+                }
+                sb.toString().trim().ifBlank { "Anthropic returned an empty response." }
+            }
+        }
+
+    private fun topologicalSort(
+        nodes: List<WorkflowNodeData>,
+        edges: List<WorkflowEdgeData>
+    ): List<WorkflowNodeData> {
+        if (nodes.size <= 1) return nodes
+        val nodeById = nodes.associateBy { it.nodeId }
+        val inDegree = nodes.associate { it.nodeId to 0 }.toMutableMap()
+        val adjacency = nodes.associate { it.nodeId to mutableListOf<String>() }
+
+        for (edge in edges) {
+            if (edge.fromNodeId in nodeById && edge.toNodeId in nodeById && edge.fromNodeId != edge.toNodeId) {
+                adjacency[edge.fromNodeId]?.add(edge.toNodeId)
+                inDegree[edge.toNodeId] = (inDegree[edge.toNodeId] ?: 0) + 1
+            }
+        }
+
+        val queue = ArrayDeque<String>()
+        nodes.sortedBy { it.posY * 1000 + it.posX }.forEach { node ->
+            if ((inDegree[node.nodeId] ?: 0) == 0) queue.addLast(node.nodeId)
+        }
+
+        val result = mutableListOf<WorkflowNodeData>()
+        val visited = mutableSetOf<String>()
+        while (queue.isNotEmpty()) {
+            val currentId = queue.removeFirst()
+            if (!visited.add(currentId)) continue
+            nodeById[currentId]?.let { result.add(it) }
+            adjacency[currentId]?.forEach { nextId ->
+                val nextDeg = (inDegree[nextId] ?: 1) - 1
+                inDegree[nextId] = nextDeg
+                if (nextDeg <= 0 && nextId !in visited) {
+                    queue.addLast(nextId)
+                }
+            }
+        }
+        // Include any disconnected or cyclic nodes in visual order so nothing is dropped
+        nodes.sortedBy { it.posY * 1000 + it.posX }.forEach { node ->
+            if (node.nodeId !in visited) result.add(node)
+        }
+        return result
+    }
+
+    private fun JSONArray?.toStringList(): List<String> {
+        if (this == null) return emptyList()
+        return (0 until length()).mapNotNull { idx ->
+            optString(idx)?.takeIf { it.isNotBlank() }
+        }
+    }
+}

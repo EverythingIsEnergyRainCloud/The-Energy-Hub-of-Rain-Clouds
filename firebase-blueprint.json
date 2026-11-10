@@ -1,0 +1,450 @@
+{
+  "entities": {
+    "Workflow": {
+      "title": "Workflow",
+      "description": "A user-authored visual AI service stack with configurable nodes, directed edges, and automation triggers.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the workflow creator."
+        },
+        "name": {
+          "type": "string",
+          "description": "Title of the visual AI workflow."
+        },
+        "description": {
+          "type": "string",
+          "description": "Summary of what the stacked AI workflow automates."
+        },
+        "automationTrigger": {
+          "type": "string",
+          "enum": ["MANUAL", "ON_VIDEO_PICK", "SCHEDULED_DIGEST"],
+          "description": "Task orchestration trigger mode."
+        },
+        "nodes": {
+          "type": "array",
+          "description": "Bounded list (1..15) of AI service node maps on the canvas."
+        },
+        "edges": {
+          "type": "array",
+          "description": "Bounded list (0..25) of directed connection edge maps between nodes."
+        },
+        "runCount": {
+          "type": "integer",
+          "description": "Number of times this workflow stack has been executed."
+        },
+        "lastOutputPreview": {
+          "type": "string",
+          "description": "Preview of the most recent workflow execution output."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "authorName",
+        "name",
+        "description",
+        "automationTrigger",
+        "nodes",
+        "edges",
+        "runCount",
+        "lastOutputPreview",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContentDigest": {
+      "title": "ContentDigest",
+      "description": "AI-generated long video summary, crucial themes, talking points, emerging trends, and off-screen voiceover script.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Creator display name."
+        },
+        "sourceTitle": {
+          "type": "string",
+          "description": "Title of the analyzed long video or content stream."
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Human-readable video duration or word count."
+        },
+        "executiveSummary": {
+          "type": "string",
+          "description": "Concise AI summary of the video content."
+        },
+        "themes": {
+          "type": "array",
+          "description": "Bounded list (up to 10) of crucial themes identified in the video."
+        },
+        "talkingPoints": {
+          "type": "array",
+          "description": "Bounded list (up to 10) of key talking points extracted."
+        },
+        "emergingTrends": {
+          "type": "array",
+          "description": "Bounded list (up to 8) of emerging trends detected in the content."
+        },
+        "trendMomentumScore": {
+          "type": "integer",
+          "description": "0 to 100 score representing detected trend velocity."
+        },
+        "voiceoverScript": {
+          "type": "string",
+          "description": "Polished off-screen narration script to bypass live-streaming anxiety."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["private", "community"],
+          "description": "Controls whether the digest is private to the creator or shared in the Community Hub."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "authorName",
+        "sourceTitle",
+        "durationLabel",
+        "executiveSummary",
+        "themes",
+        "talkingPoints",
+        "emergingTrends",
+        "trendMomentumScore",
+        "voiceoverScript",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QaItem": {
+      "title": "QaItem",
+      "description": "Community Q&A question and creator/AI-grounded answer linked to a ContentDigest.",
+      "type": "object",
+      "properties": {
+        "digestId": {
+          "type": "string",
+          "description": "ID of the parent ContentDigest."
+        },
+        "digestTitle": {
+          "type": "string",
+          "description": "Title of the linked ContentDigest."
+        },
+        "askerId": {
+          "type": "string",
+          "description": "UID of the user who asked the question."
+        },
+        "askerName": {
+          "type": "string",
+          "description": "Display name of the question author."
+        },
+        "creatorId": {
+          "type": "string",
+          "description": "UID of the ContentDigest owner."
+        },
+        "question": {
+          "type": "string",
+          "description": "Question text regarding the summarized video."
+        },
+        "answer": {
+          "type": "string",
+          "description": "Answer text provided by the creator or grounded AI helper."
+        },
+        "answeredBy": {
+          "type": "string",
+          "description": "Name or label of the responder."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "answered"],
+          "description": "Q&A lifecycle state; answered is terminal."
+        },
+        "upvoteCount": {
+          "type": "integer",
+          "description": "Community upvote count."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"],
+          "description": "Community visibility marker for rule-enforced queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "digestId",
+        "digestTitle",
+        "askerId",
+        "askerName",
+        "creatorId",
+        "question",
+        "answer",
+        "answeredBy",
+        "status",
+        "upvoteCount",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ForumPost": {
+      "title": "ForumPost",
+      "description": "Discussion forum post linked to a summarized video digest for audience and creator engagement.",
+      "type": "object",
+      "properties": {
+        "digestId": {
+          "type": "string",
+          "description": "ID of the linked ContentDigest."
+        },
+        "digestTitle": {
+          "type": "string",
+          "description": "Title of the linked ContentDigest."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Author Firebase Auth UID."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of post author."
+        },
+        "isCreatorPost": {
+          "type": "boolean",
+          "description": "True if authored by the digest creator."
+        },
+        "topicTag": {
+          "type": "string",
+          "description": "Discussion category badge."
+        },
+        "body": {
+          "type": "string",
+          "description": "Discussion message content."
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Number of community likes."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"],
+          "description": "Community visibility marker for rule-enforced queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "digestId",
+        "digestTitle",
+        "userId",
+        "authorName",
+        "isCreatorPost",
+        "topicTag",
+        "body",
+        "likesCount",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Poll": {
+      "title": "Poll",
+      "description": "Audience poll linked to a summarized video digest to gauge community interest and feedback.",
+      "type": "object",
+      "properties": {
+        "digestId": {
+          "type": "string",
+          "description": "ID of the linked ContentDigest."
+        },
+        "digestTitle": {
+          "type": "string",
+          "description": "Title of the linked ContentDigest."
+        },
+        "creatorId": {
+          "type": "string",
+          "description": "UID of the poll creator."
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "Display name of the poll creator."
+        },
+        "question": {
+          "type": "string",
+          "description": "Poll question text."
+        },
+        "options": {
+          "type": "array",
+          "description": "Bounded list (2..4) of poll option labels."
+        },
+        "count0": {
+          "type": "integer",
+          "description": "Votes for option 0."
+        },
+        "count1": {
+          "type": "integer",
+          "description": "Votes for option 1."
+        },
+        "count2": {
+          "type": "integer",
+          "description": "Votes for option 2."
+        },
+        "count3": {
+          "type": "integer",
+          "description": "Votes for option 3."
+        },
+        "totalVotes": {
+          "type": "integer",
+          "description": "Total votes cast across all options."
+        },
+        "isClosed": {
+          "type": "boolean",
+          "description": "Terminal lock flag when poll voting ends."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"],
+          "description": "Community visibility marker for rule-enforced queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "digestId",
+        "digestTitle",
+        "creatorId",
+        "creatorName",
+        "question",
+        "options",
+        "count0",
+        "count1",
+        "count2",
+        "count3",
+        "totalVotes",
+        "isClosed",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Single immutable vote record per user under a Poll to guarantee atomic one-vote-per-user tallying.",
+      "type": "object",
+      "properties": {
+        "pollId": {
+          "type": "string",
+          "description": "Parent poll document ID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Authenticated voter UID."
+        },
+        "optionIndex": {
+          "type": "integer",
+          "description": "Selected option index (0..3)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["pollId", "userId", "optionIndex", "createdAt"]
+    },
+    "NotebookEntry": {
+      "title": "NotebookEntry",
+      "description": "Gemini Notebook source-grounded workspace with sources, study guide, and audio overview script.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Notebook title." },
+        "sourcesText": { "type": "string", "description": "Combined source excerpts and notes." },
+        "studyGuide": { "type": "string", "description": "AI-synthesized structured study guide and key citations." },
+        "audioOverviewScript": { "type": "string", "description": "Dual-perspective audio overview script." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "sourcesText", "studyGuide", "audioOverviewScript", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workflows/{workflowId}": {
+      "schema": "Workflow",
+      "description": "Creator-owned visual AI service workflow stacks."
+    },
+    "/content_digests/{digestId}": {
+      "schema": "ContentDigest",
+      "description": "AI-summarized long video digests with themes, trends, and off-screen voiceover scripts."
+    },
+    "/qa_items/{qaId}": {
+      "schema": "QaItem",
+      "description": "Community Q&A questions and answers linked to summarized video digests."
+    },
+    "/forum_posts/{postId}": {
+      "schema": "ForumPost",
+      "description": "Community discussion forum posts linked to summarized video digests."
+    },
+    "/polls/{pollId}": {
+      "schema": "Poll",
+      "description": "Interactive audience polls linked to summarized video digests."
+    },
+    "/polls/{pollId}/votes/{voterId}": {
+      "schema": "PollVote",
+      "description": "Per-user immutable poll vote records."
+    },
+    "/notebooks/{notebookId}": {
+      "schema": "NotebookEntry",
+      "description": "Creator-owned Gemini Notebook workspaces."
+    }
+  }
+}
