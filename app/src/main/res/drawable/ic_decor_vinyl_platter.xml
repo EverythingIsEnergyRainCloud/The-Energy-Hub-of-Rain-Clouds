@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <!-- Spinning Vinyl Platter for Hot Springs Porch DJ -->
+    <path
+        android:fillColor="#101522"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="1.5"
+        android:pathData="M18,3 A15,15 0 1,1 17.99,3 Z" />
+    <path
+        android:strokeColor="#2A3958"
+        android:strokeWidth="1"
+        android:pathData="M18,7 A11,11 0 1,1 17.99,7 Z" />
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M18,12.5 A5.5,5.5 0 1,1 17.99,12.5 Z" />
+    <path
+        android:fillColor="#0B0F1A"
+        android:pathData="M18,16.5 A1.5,1.5 0 1,1 17.99,16.5 Z" />
+</vector>

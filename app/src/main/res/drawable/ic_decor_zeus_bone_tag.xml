@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="24dp"
+    android:viewportWidth="32"
+    android:viewportHeight="24">
+    <!-- Silver Bone Collar ID Tag & Translator Ring for Zeus -->
+    <path
+        android:fillColor="#B0BEC5"
+        android:pathData="M14,2 L18,2 L18,6 L14,6 Z" />
+    <path
+        android:fillColor="#ECEFF1"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="1.2"
+        android:pathData="M8,9 C5.5,7 3,9 4,12 C3,15 5.5,17 8,15 L24,15 C26.5,17 29,15 28,12 C29,9 26.5,7 24,9 Z" />
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M16,10.2 A1.8,1.8 0 1,1 15.99,10.2 Z" />
+</vector>

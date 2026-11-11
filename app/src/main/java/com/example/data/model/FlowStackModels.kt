@@ -298,7 +298,9 @@ data class ExplorerDialogueLine(
     val speaker: String,
     val isZeus: Boolean,
     val gestureCue: String,
-    val text: String
+    val text: String,
+    val characterId: String = if (isZeus) "zeus" else "rain_cloud",
+    val roleBadge: String = if (isZeus) "60lb Co-Explorer" else "5'7\" Creator"
 )
 
 data class ExplorerPortalStop(

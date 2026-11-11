@@ -5,11 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,13 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountTree
@@ -37,7 +27,6 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,23 +40,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,22 +61,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.config.configureAppCheck
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
+import com.example.ui.characters.InteractiveCharacterStageDock
 import com.example.ui.screens.CommunityHubScreen
 import com.example.ui.screens.MediaAndToolsScreen
 import com.example.ui.screens.OverloadAgentScreen
 import com.example.ui.screens.VirtualExplorerScreen
 import com.example.ui.screens.WorkflowCanvasScreen
-import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FlowStackTheme
-import com.example.ui.theme.SignalAmber
 import com.example.ui.viewmodel.StudioViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,27 +95,36 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
-    }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
-}
-
 @Composable
 fun FlowStackRootNavigation() {
     val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
-    val user = currentUser
+    var currentUser by remember { mutableStateOf(auth.currentUser) }
 
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose {
+            auth.removeAuthStateListener(listener)
+        }
+    }
+
+    val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(
+            onAuthSuccess = {
+                currentUser = auth.currentUser
+            }
+        )
     } else {
         key(user.uid) {
             MainStudioShell(
                 userId = user.uid,
-                userName = user.displayName ?: user.email?.substringBefore("@") ?: "Creator"
+                userName = user.displayName ?: user.email?.substringBefore("@") ?: "Creator",
+                onSignedOut = {
+                    currentUser = null
+                }
             )
         }
     }
@@ -151,7 +141,8 @@ private data class StudioDestination(
 @Composable
 private fun MainStudioShell(
     userId: String,
-    userName: String
+    userName: String,
+    onSignedOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -164,9 +155,15 @@ private fun MainStudioShell(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val explorerDialogue by studioViewModel.explorerDialogue.collectAsStateWithLifecycle()
+    val stageCast by studioViewModel.stageCast.collectAsStateWithLifecycle()
+    val djGrooveActive by studioViewModel.djGrooveActive.collectAsStateWithLifecycle()
+    val activeUiZone by studioViewModel.activeUiZone.collectAsStateWithLifecycle()
 
     if (selectedTab != 0) {
-        BackHandler { selectedTab = 0 }
+        BackHandler {
+            selectedTab = 0
+            studioViewModel.onWorkspaceTabSelected(0)
+        }
     }
 
     val destinations = remember {
@@ -195,7 +192,11 @@ private fun MainStudioShell(
                     actions = {
                         IconButton(
                             onClick = {
-                                signOut(credentialManager = credentialManager, scope = scope)
+                                signOut(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = onSignedOut
+                                )
                             },
                             modifier = Modifier.testTag("sign_out_button")
                         ) {
@@ -218,7 +219,10 @@ private fun MainStudioShell(
                             val selected = selectedTab == idx
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { selectedTab = idx },
+                                onClick = {
+                                    selectedTab = idx
+                                    studioViewModel.onWorkspaceTabSelected(idx)
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
@@ -245,7 +249,10 @@ private fun MainStudioShell(
                             val selected = selectedTab == idx
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { selectedTab = idx },
+                                onClick = {
+                                    selectedTab = idx
+                                    studioViewModel.onWorkspaceTabSelected(idx)
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
@@ -261,107 +268,65 @@ private fun MainStudioShell(
                 }
 
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Persistent Companion Dock on non-Explorer tabs so Rain Cloud & Zeus accompany the user across all workspaces
-                    if (selectedTab != 3) {
-                        val latestLine = explorerDialogue.lastOrNull()
-                        RainAndZeusCompanionStrip(
-                            latestSpeaker = latestLine?.speaker ?: "Rain Cloud & Zeus",
-                            latestSnippet = latestLine?.text ?: "Tap to have Rain Cloud & Zeus inspect this workspace together!",
-                            onInspectCurrentWorkspace = {
-                                studioViewModel.inspectTabWithExplorers(selectedTab) {
-                                    selectedTab = 3
-                                }
-                            },
-                            onOpenExplorerWorld = { selectedTab = 3 }
-                        )
-                    }
-
                     Box(modifier = Modifier.weight(1f)) {
                         when (selectedTab) {
                             0 -> WorkflowCanvasScreen(viewModel = studioViewModel)
                             1 -> OverloadAgentScreen(
                                 viewModel = studioViewModel,
-                                onNavigateToCommunity = { selectedTab = 4 }
+                                onNavigateToCommunity = {
+                                    selectedTab = 4
+                                    studioViewModel.onWorkspaceTabSelected(4)
+                                }
                             )
                             2 -> MediaAndToolsScreen(viewModel = studioViewModel)
                             3 -> VirtualExplorerScreen(
                                 viewModel = studioViewModel,
-                                onJumpToPlatformTab = { targetTab -> selectedTab = targetTab }
+                                onJumpToPlatformTab = { targetTab ->
+                                    selectedTab = targetTab
+                                    studioViewModel.onWorkspaceTabSelected(targetTab)
+                                }
                             )
                             4 -> CommunityHubScreen(
                                 viewModel = studioViewModel,
-                                onGoCreateDigest = { selectedTab = 1 }
+                                onGoCreateDigest = {
+                                    selectedTab = 1
+                                    studioViewModel.onWorkspaceTabSelected(1)
+                                }
                             )
                         }
                     }
+
+                    // Interactive Compose Character Stage Dock at the base of non-Explorer tabs
+                    // Rain Cloud, Zeus, DJ Shortleaf & Hot Springs neighbors walk, groove, and point upward at the active UI!
+                    if (selectedTab != 3) {
+                        val latestLine = explorerDialogue.lastOrNull()
+                        InteractiveCharacterStageDock(
+                            cast = stageCast,
+                            djGrooveActive = djGrooveActive,
+                            speakingCharacterId = latestLine?.characterId,
+                            activeUiZoneTitle = activeUiZone.zoneTitle,
+                            latestDialogueSpeaker = latestLine?.speaker ?: "Rain Cloud & Zeus",
+                            latestDialogueSnippet = latestLine?.text ?: "Tap any character or hit Crew Chat to inspect this UI together!",
+                            isHeroMode = false,
+                            onTapCharacter = { id -> studioViewModel.tapCharacterOnStage(id) },
+                            onDragCharacter = { id, delta -> studioViewModel.dragCharacterOnStage(id, delta) },
+                            onShuffleTownCrew = { studioViewModel.shuffleHotSpringsTownCrew() },
+                            onToggleDjGroove = { studioViewModel.toggleDjPorchGroove() },
+                            onInspectCurrentUiWithCrew = {
+                                studioViewModel.inspectTabWithExplorers(
+                                    tabIndex = selectedTab,
+                                    jumpToExplorerTab = false
+                                )
+                            },
+                            onOpenFullExplorerWorld = {
+                                selectedTab = 3
+                                studioViewModel.onWorkspaceTabSelected(3)
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun RainAndZeusCompanionStrip(
-    latestSpeaker: String,
-    latestSnippet: String,
-    onInspectCurrentWorkspace: () -> Unit,
-    onOpenExplorerWorld: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-            .clickable { onOpenExplorerWorld() }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag("rain_zeus_companion_strip"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-            Image(
-                painter = painterResource(id = R.drawable.img_char_rain_cloud_1794349920532),
-                contentDescription = "Rain Cloud companion icon",
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, ElectricCyan, CircleShape),
-                contentScale = ContentScale.Crop
-            )
-            Image(
-                painter = painterResource(id = R.drawable.img_char_zeus_1794349924237),
-                contentDescription = "Zeus companion icon",
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, SignalAmber, CircleShape),
-                contentScale = ContentScale.Crop
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$latestSpeaker • Virtual Co-Explorers",
-                style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan,
-                maxLines = 1
-            )
-            Text(
-                text = latestSnippet,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        FilledTonalButton(
-            onClick = onInspectCurrentWorkspace,
-            modifier = Modifier.testTag("companion_inspect_tab_button")
-        ) {
-            Text("Ask Duo")
         }
     }
 }

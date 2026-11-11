@@ -9,4 +9,13 @@
     <string name="nav_medialab">Media Lab</string>
     <string name="nav_explorer">Explorers</string>
     <string name="nav_community">Community</string>
+    <string name="char_stage_title">Quartz &amp; Pine Porch • Hot Springs Crew</string>
+    <string name="char_shuffle_town">Shuffle Town</string>
+    <string name="char_dj_groove">DJ Groove</string>
+    <string name="char_inspect_ui">Crew Chat</string>
+    <string name="char_expand_stage">Expand character stage</string>
+    <string name="char_collapse_stage">Minimize character stage</string>
+    <string name="char_community_role_label">COMMUNITY ROLE</string>
+    <string name="char_mood_label">CURRENT MOOD</string>
+    <string name="char_hover_tip_hint">Tap, hover, or drag characters • Moods react to your studio activity</string>
 </resources>

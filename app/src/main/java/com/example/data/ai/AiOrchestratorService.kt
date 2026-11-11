@@ -10,6 +10,8 @@ import com.example.data.model.NodeRunStatus
 import com.example.data.model.VideoStoryboardScene
 import com.example.data.model.WorkflowEdgeData
 import com.example.data.model.WorkflowNodeData
+import com.example.ui.characters.HotSpringsTownCast
+import com.example.ui.characters.VirtualCharacterProfile
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -161,14 +163,25 @@ class AiOrchestratorService {
     private val explorerBanterJsonModel: GenerativeModel by lazy {
         val turnSchema = Schema.obj(
             properties = mapOf(
-                "speaker" to Schema.enumeration(listOf("Rain Cloud", "Zeus"), "Character speaking this line"),
-                "gestureCue" to Schema.string("Short expressive character action or posture cue under 60 chars"),
+                "speaker" to Schema.enumeration(
+                    listOf(
+                        "Rain Cloud",
+                        "Zeus",
+                        "DJ Shortleaf",
+                        "Maeve",
+                        "Ranger Boone",
+                        "Jolene \"Jo\"",
+                        "Silas"
+                    ),
+                    "Character speaking this line"
+                ),
+                "gestureCue" to Schema.string("Short expressive character action, UI interaction, or porch gesture under 65 chars"),
                 "text" to Schema.string("Natural spoken observation or reply (1 to 3 sentences, no markdown)")
             )
         )
         val rootSchema = Schema.obj(
             properties = mapOf(
-                "dialogue" to Schema.array(turnSchema, "4 to 6 lively alternating turns between Rain Cloud and Zeus")
+                "dialogue" to Schema.array(turnSchema, "5 to 7 lively conversational turns between Rain Cloud, Zeus, and any active Hot Springs town guests")
             )
         )
         Firebase.ai.generativeModel(
@@ -531,52 +544,73 @@ class AiOrchestratorService {
             ?: throw IllegalStateException("Sesame agent returned an empty spoken turn.")
     }
 
-    // 10. Rain Cloud & Zeus Virtual Platform Explorer Banter + NanoBanana Scene Snapshot
+    // 10. Rain Cloud, Zeus & Hot Springs Forest-Town Crew Banter + NanoBanana Scene Snapshot
     suspend fun generateRainAndZeusDialogue(
         resourceTitle: String,
         resourceCategory: String,
         observedContent: String,
         rainOutfit: String,
         zeusGear: String,
-        userFocusPrompt: String = ""
+        userFocusPrompt: String = "",
+        activeTownGuests: List<VirtualCharacterProfile> = emptyList(),
+        djGrooveActive: Boolean = false
     ): List<ExplorerDialogueLine> {
-        val prompt = """
-            You are writing a lively, insightful back-and-forth conversation between two virtual explorer characters navigating websites and resources inside the FlowStack virtual studio:
-            1. Rain Cloud: Petite 5'7" (100lb small frame, long legs, size S shirt, size 0 pants, size 9 sneakers) creative AI strategist with short tousled dark hair and hazel eyes, currently wearing: $rainOutfit. Sharp-eyed, imaginative, warm, and curious.
-            2. Zeus: Her loyal 60lb spotted white-and-caramel hound-pointer dog (one ear flopped, one ear perked, white forehead blaze, freckled snout, med-lg paws, silver bone tag), wearing: $zeusGear with a smart collar translator badge so he talks right alongside Rain Cloud! Perceptive, enthusiastic, playfully observant, and fiercely supportive.
+        val guestRosterText = if (activeTownGuests.isEmpty()) {
+            "Currently exploring as a duo (Rain Cloud and Zeus only—only use 'Rain Cloud' and 'Zeus' as speakers)."
+        } else {
+            val allowedNames = (listOf("Rain Cloud", "Zeus") + activeTownGuests.map { it.displayName }).joinToString(", ")
+            val bios = activeTownGuests.mapIndexed { i, g ->
+                "${i + 3}. ${g.displayName} (${g.hometownRole}): ${g.aiPersonaBio}"
+            }.joinToString("\n")
+            """
+            Visiting Neighbors from our down-to-earth Southern small forest town (inspired by Hot Springs, Arkansas — Ouachita pine woods, thermal springs mist, Quartz & Pine porch):
+            $bios
+            ${if (djGrooveActive) "DJ Shortleaf currently has a warm 92-BPM Ouachita lo-fi vinyl groove spinning on the porch!" else ""}
+            IMPORTANT: Only use speakers currently on stage: [$allowedNames]. Make sure Rain Cloud, Zeus, AND the visiting Hot Springs neighbors all chime in and reply to each other!
+            """.trimIndent()
+        }
 
-            They just arrived at this resource / website:
+        val prompt = """
+            You are writing a lively, insightful back-and-forth conversation between virtual characters exploring websites and studio UI workspaces from their cozy Hot Springs, Arkansas forest-porch stage inside FlowStack:
+            1. Rain Cloud: Petite 5'7" (100lb small frame, long slender legs, size S shirt, size 0 pants, size 9 sneakers) creative AI strategist with short tousled dark hair and hazel eyes, currently wearing: $rainOutfit. Sharp-eyed, imaginative, warm, and curious.
+            2. Zeus: Her loyal 60lb spotted white-and-caramel hound-pointer dog (one ear flopped, one ear perked, white forehead blaze, freckled snout, med-lg paws, silver bone tag), wearing: $zeusGear with a smart collar translator badge so he talks right alongside everyone! Perceptive, enthusiastic, playfully observant, and fiercely supportive.
+            $guestRosterText
+
+            They are currently gathered around this UI workspace / website:
             - Resource: $resourceTitle ($resourceCategory)
             - Content They Are Observing Right Now:
             ${observedContent.take(3200)}
-            ${if (userFocusPrompt.isNotBlank()) "\nCreator Direction / Question for Rain Cloud & Zeus: $userFocusPrompt" else ""}
+            ${if (userFocusPrompt.isNotBlank()) "\nCreator Direction / Question for the Crew: $userFocusPrompt" else ""}
 
-            Write 4 to 6 alternating turns where Rain Cloud and Zeus react directly to specific details in the observed content, point out creative angles or workflow ideas, and include short charming gestureCues (e.g., "adjusts indigo hat & zooms browser", "perks one ear & taps med-lg paw on node", "wags white-tipped tail"). Keep spoken text natural with zero markdown asterisks.
+            Write 5 to 7 natural turns where Rain Cloud, Zeus, and the active Hot Springs crew react to specific details in the observed content, trade down-to-earth creative ideas, and include short charming gestureCues showing how they interact with the UI or porch props (e.g., "points cyan reticle at browser header", "boops UI card with med-lg paw & perks one ear", "scratches Ouachita lo-fi vinyl", "sips Bathhouse Row sassafras tea"). Keep spoken text warm and natural with zero markdown asterisks.
         """.trimIndent()
 
         val response = withTimeout(60_000L) {
             explorerBanterJsonModel.generateContent(prompt)
         }
-        val raw = response.text ?: throw IllegalStateException("Empty dialogue from Rain Cloud & Zeus.")
+        val raw = response.text ?: throw IllegalStateException("Empty dialogue from virtual crew.")
         val arr = JSONObject(raw).optJSONArray("dialogue") ?: JSONArray()
         val parsed = (0 until arr.length()).mapNotNull { idx ->
             val item = arr.optJSONObject(idx) ?: return@mapNotNull null
-            val speaker = item.optString("speaker", if (idx % 2 == 0) "Rain Cloud" else "Zeus")
-            val isZeus = speaker.contains("Zeus", ignoreCase = true)
+            val rawSpeaker = item.optString("speaker", if (idx % 2 == 0) "Rain Cloud" else "Zeus")
+            val profile = HotSpringsTownCast.findProfile(rawSpeaker)
+            val isZeus = profile.id == HotSpringsTownCast.zeus.id
             val text = item.optString("text").trim()
             if (text.isBlank()) null else ExplorerDialogueLine(
                 id = "line_${System.currentTimeMillis()}_$idx",
-                speaker = if (isZeus) "Zeus" else "Rain Cloud",
+                speaker = profile.displayName,
                 isZeus = isZeus,
                 gestureCue = item.optString(
                     "gestureCue",
-                    if (isZeus) "perks one ear & wags tail" else "points holographic tablet"
+                    if (isZeus) "perks one ear & taps med-lg paw on UI" else "points at workspace"
                 ),
-                text = text
+                text = text,
+                characterId = profile.id,
+                roleBadge = profile.shortBadge
             )
         }
         if (parsed.isEmpty()) {
-            throw IllegalStateException("Could not parse Rain Cloud & Zeus commentary.")
+            throw IllegalStateException("Could not parse virtual crew commentary.")
         }
         return parsed
     }
@@ -585,14 +619,20 @@ class AiOrchestratorService {
         resourceTitle: String,
         rainOutfit: String,
         zeusGear: String,
-        sceneHighlight: String
+        sceneHighlight: String,
+        activeTownGuests: List<VirtualCharacterProfile> = emptyList()
     ): Bitmap {
+        val guestVisual = if (activeTownGuests.isNotEmpty()) {
+            "joined on a cozy Hot Springs Arkansas Ouachita pine-forest porch with glowing amber string lights, thermal mist, quartz crystals, and friendly small-town neighbors (${activeTownGuests.joinToString { "${it.displayName} - ${it.hometownRole}" }})"
+        } else {
+            "on a cozy Hot Springs Arkansas pine-forest & holographic portal walkway"
+        }
         val visualPrompt = """
             Stylized 3D virtual world widescreen scene (no text in image):
             Rain Cloud (slender petite 5'7" 100lb young woman with noticeably long legs, short tousled dark brown hair, hazel eyes, wearing $rainOutfit and size 9 sneakers)
-            and her 60lb dog Zeus (white spotted body, golden-caramel head with white forehead blaze and freckled white muzzle, one ear flopped and one ear perked, med-lg paws, silver bone tag, wearing Large $zeusGear)
-            exploring a luminous holographic portal representing "$resourceTitle" — $sceneHighlight.
-            Warm amber and electric cyan studio lighting on a midnight slate walkway, expressive animated camaraderie.
+            and her 60lb dog Zeus (white spotted body, golden-caramel head with white forehead blaze and freckled white muzzle, one ear flopped and one ear perked, med-lg paws, silver bone tag, wearing Large $zeusGear),
+            $guestVisual, exploring a luminous portal representing "$resourceTitle" — $sceneHighlight.
+            Warm amber lantern light, turquoise thermal mist, and electric cyan studio accents, expressive camaraderie.
         """.trimIndent()
         return generateNanoBananaImage(visualPrompt, null)
     }

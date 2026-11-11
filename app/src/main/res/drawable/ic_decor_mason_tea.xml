@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="32dp"
+    android:viewportWidth="28"
+    android:viewportHeight="32">
+    <!-- Steaming Bathhouse Row Herbal Tea Mason Jar -->
+    <path
+        android:strokeColor="#B2EBF2"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:pathData="M11,7 C10,4 13,3 12,1 M17,7 C16,4 19,3 18,1" />
+    <path
+        android:fillColor="#CFD8DC"
+        android:pathData="M8,9 L20,9 L20,12 L8,12 Z" />
+    <path
+        android:fillColor="#4DB6AC"
+        android:strokeColor="#FFB300"
+        android:strokeWidth="1.2"
+        android:pathData="M7,12 L21,12 L21,27 C21,29 19,30 17,30 L11,30 C9,30 7,29 7,27 Z" />
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M10,17 L18,17 L18,25 L10,25 Z" />
+</vector>

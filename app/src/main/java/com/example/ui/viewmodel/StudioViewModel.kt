@@ -29,6 +29,11 @@ import com.example.data.model.WorkflowNodeData
 import com.example.data.repository.FlowStackRepository
 import com.example.media.SunoStemSynthesizer
 import com.example.media.VideoClipEncoder
+import com.example.ui.characters.CharacterMood
+import com.example.ui.characters.CharacterPose
+import com.example.ui.characters.CharacterStageInstance
+import com.example.ui.characters.HotSpringsTownCast
+import com.example.ui.characters.UiAnchorZone
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -40,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -195,6 +201,16 @@ class StudioViewModel(
     private val _explorerPostcardBitmap = MutableStateFlow<Bitmap?>(null)
     val explorerPostcardBitmap: StateFlow<Bitmap?> = _explorerPostcardBitmap.asStateFlow()
 
+    // --- 3C. COMPOSE CHARACTER RENDERING STAGE & HOT SPRINGS CREW STATE ---
+    private val _stageCast = MutableStateFlow(HotSpringsTownCast.buildInitialStageCast())
+    val stageCast: StateFlow<List<CharacterStageInstance>> = _stageCast.asStateFlow()
+
+    private val _djGrooveActive = MutableStateFlow(true)
+    val djGrooveActive: StateFlow<Boolean> = _djGrooveActive.asStateFlow()
+
+    private val _activeUiZone = MutableStateFlow(UiAnchorZone.STACKER_CANVAS)
+    val activeUiZone: StateFlow<UiAnchorZone> = _activeUiZone.asStateFlow()
+
     // --- 4. COMMUNITY HUB STATE ---
     val communityDigests: StateFlow<DataState<List<ContentDigest>>> =
         repository.observeCommunityDigests(currentUserId).toDataStateFlow("Failed to load community digests")
@@ -229,6 +245,92 @@ class StudioViewModel(
     private val _communityActionError = MutableStateFlow<String?>(null)
     val communityActionError: StateFlow<String?> = _communityActionError.asStateFlow()
 
+    init {
+        observeTaskActivityForCharacterMoods()
+    }
+
+    private fun observeTaskActivityForCharacterMoods() {
+        val trackedTaskFlows: List<Pair<String, StateFlow<TaskUiState>>> = listOf(
+            "Stacker" to _workflowRunState,
+            "Overload Agent" to _overloadState,
+            "NanoBanana" to _nanoBananaState,
+            "Video Gen" to _videoGenState,
+            "Notebook" to _notebookTaskState,
+            "Code Workbench" to _codeTaskState,
+            "Suno Music" to _sunoTaskState,
+            "Sesame Voice" to _sesameTaskState,
+            "Explorers" to _explorerTaskState
+        )
+        var wasRunningPreviously = false
+        viewModelScope.launch {
+            combine(trackedTaskFlows.map { (name, flow) -> flow.map { name to it } }) { pairs ->
+                pairs.toList()
+            }.collect { states ->
+                val running = states.firstOrNull { it.second is TaskUiState.Running }
+                if (running != null) {
+                    wasRunningPreviously = true
+                    val msg = (running.second as TaskUiState.Running).stepMessage
+                    _stageCast.update { cast ->
+                        HotSpringsTownCast.applyActivityMood(
+                            currentCast = cast,
+                            rainMood = CharacterMood.THINKING,
+                            zeusMood = CharacterMood.THINKING,
+                            reason = msg,
+                            rainBubbleOverride = "Hmm... ${msg.take(54)}",
+                            zeusBubbleOverride = "Sniffing out signals for ${running.first}..."
+                        )
+                    }
+                    return@collect
+                }
+
+                if (wasRunningPreviously) {
+                    wasRunningPreviously = false
+                    val errored = states.firstOrNull { it.second is TaskUiState.Error }
+                    val succeeded = states.firstOrNull { it.second is TaskUiState.Success }
+                    when {
+                        errored != null -> {
+                            val err = (errored.second as TaskUiState.Error).message
+                            _stageCast.update { cast ->
+                                HotSpringsTownCast.applyActivityMood(
+                                    currentCast = cast,
+                                    rainMood = CharacterMood.ALERT,
+                                    zeusMood = CharacterMood.ALERT,
+                                    reason = "${errored.first}: ${err.take(60)}",
+                                    rainBubbleOverride = "Heads up—check ${errored.first}!",
+                                    zeusBubbleOverride = "Ears up! Spotted a hiccup."
+                                )
+                            }
+                        }
+                        succeeded != null -> {
+                            val summary = (succeeded.second as TaskUiState.Success).summary
+                            val isMusic = succeeded.first == "Suno Music"
+                            val isHighEnergy = succeeded.first in setOf("Stacker", "NanoBanana", "Video Gen")
+                            val rainTarget = when {
+                                isMusic -> CharacterMood.GROOVING
+                                else -> CharacterMood.HAPPY
+                            }
+                            val zeusTarget = when {
+                                isMusic -> CharacterMood.GROOVING
+                                isHighEnergy -> CharacterMood.EXCITED
+                                else -> CharacterMood.HAPPY
+                            }
+                            _stageCast.update { cast ->
+                                HotSpringsTownCast.applyActivityMood(
+                                    currentCast = cast,
+                                    rainMood = rainTarget,
+                                    zeusMood = zeusTarget,
+                                    reason = "${succeeded.first} ready: ${summary.take(52)}",
+                                    rainBubbleOverride = if (isMusic) "Loving this fresh Suno stem!" else "Boom! ${succeeded.first} finished!",
+                                    zeusBubbleOverride = if (isMusic) "Grooving to the new track!" else "Tail wagging—it's ready!"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun isAnthropicKeyConfigured(): Boolean = aiService.isAnthropicConfigured()
 
     // --- WORKFLOW BUILDER ACTIONS ---
@@ -254,6 +356,12 @@ class StudioViewModel(
             posY = 80.0 + (current.size * 70.0).coerceAtMost(380.0)
         )
         _canvasNodes.value = current + newNode
+        notifyCrewUiAction(
+            uiLabel = "Added ${type.displayName}",
+            anchorX = 0.28f,
+            rainQuip = "Nice! Added ${type.displayName} right onto the stack.",
+            zeusQuip = "Paws up for ${type.badgeCode}!"
+        )
     }
 
     fun moveCanvasNode(nodeId: String, deltaX: Float, deltaY: Float) {
@@ -302,6 +410,14 @@ class StudioViewModel(
                 toNodeId = toNodeId
             )
             _canvasEdges.update { it + newEdge }
+            _stageCast.update { cast ->
+                HotSpringsTownCast.applyActivityMood(
+                    currentCast = cast,
+                    rainMood = CharacterMood.CURIOUS,
+                    zeusMood = CharacterMood.CURIOUS,
+                    reason = "Tracing new workflow node connection"
+                )
+            }
         }
     }
 
@@ -678,6 +794,14 @@ class StudioViewModel(
             isLocalFile = isLocalUri
         )
         _sunoTracks.update { listOf(item) + it }
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applyActivityMood(
+                currentCast = cast,
+                rainMood = CharacterMood.GROOVING,
+                zeusMood = CharacterMood.GROOVING,
+                reason = "Loaded '${item.title}' into Suno player"
+            )
+        }
     }
 
     fun sendSesameVoiceTurn(
@@ -737,6 +861,14 @@ class StudioViewModel(
     fun selectCommunityDigest(digestId: String) {
         _selectedDigestId.value = digestId
         _communityActionError.value = null
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applyActivityMood(
+                currentCast = cast,
+                rainMood = CharacterMood.CURIOUS,
+                zeusMood = CharacterMood.CURIOUS,
+                reason = "Reading shared Community Digest"
+            )
+        }
     }
 
     fun askCommunityQuestion(digest: ContentDigest, questionText: String) {
@@ -750,6 +882,14 @@ class StudioViewModel(
                     askerName = currentUserName,
                     question = questionText
                 )
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applyActivityMood(
+                        currentCast = cast,
+                        rainMood = CharacterMood.CURIOUS,
+                        zeusMood = CharacterMood.HAPPY,
+                        reason = "Asked a Community Q&A question"
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -860,6 +1000,14 @@ class StudioViewModel(
                 }
                 repository.castAtomicPollVote(poll, optionIndex)
                 _userVotedPolls.update { it + (poll.id to optionIndex) }
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applyActivityMood(
+                        currentCast = cast,
+                        rainMood = CharacterMood.HAPPY,
+                        zeusMood = CharacterMood.EXCITED,
+                        reason = "Voted on Community Poll!"
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -903,6 +1051,180 @@ class StudioViewModel(
         else -> _activeExplorerStop.value.description
     }
 
+    // --- 6B. INTERACTIVE COMPOSE CHARACTER STAGE & HOT SPRINGS TOWN ACTIONS ---
+    fun onWorkspaceTabSelected(tabIndex: Int) {
+        val zone = UiAnchorZone.forTab(tabIndex)
+        _activeUiZone.value = zone
+        _stageCast.update { current ->
+            HotSpringsTownCast.directCrewTowardUiZone(
+                currentCast = current,
+                zone = zone,
+                djGrooveActive = _djGrooveActive.value
+            )
+        }
+    }
+
+    fun notifyCrewUiAction(
+        uiLabel: String,
+        anchorX: Float,
+        rainQuip: String,
+        zeusQuip: String,
+        rainMood: CharacterMood = CharacterMood.CURIOUS,
+        zeusMood: CharacterMood = CharacterMood.EXCITED
+    ) {
+        _stageCast.update { list ->
+            list.map { member ->
+                when (member.profile.id) {
+                    HotSpringsTownCast.rainCloud.id -> member.copy(
+                        xFraction = (anchorX - 0.08f).coerceIn(0.08f, 0.85f),
+                        facingRight = true,
+                        pose = CharacterPose.POINTING_AT_UI,
+                        mood = rainMood,
+                        moodReason = uiLabel,
+                        activeSpeechBubble = rainQuip,
+                        targetUiLabel = uiLabel
+                    )
+                    HotSpringsTownCast.zeus.id -> member.copy(
+                        xFraction = (anchorX + 0.09f).coerceIn(0.12f, 0.88f),
+                        facingRight = false,
+                        pose = CharacterPose.WAVING_OR_PAW_TAP,
+                        mood = zeusMood,
+                        moodReason = uiLabel,
+                        activeSpeechBubble = zeusQuip,
+                        targetUiLabel = uiLabel
+                    )
+                    else -> member
+                }
+            }
+        }
+    }
+
+    fun setExplorerMood(mood: CharacterMood, reason: String = "Previewing ${mood.displayLabel} mood") {
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applyActivityMood(
+                currentCast = cast,
+                rainMood = mood,
+                zeusMood = mood,
+                reason = reason
+            )
+        }
+    }
+
+    fun tapCharacterOnStage(characterId: String) {
+        _stageCast.update { list ->
+            list.map { member ->
+                if (member.profile.id == characterId) {
+                    val nextCount = member.interactionCount + 1
+                    val quips = member.profile.quickTapQuips
+                    val nextQuip = quips[nextCount % quips.size]
+                    val nextMood = member.mood.nextMood()
+                    val nextPose = when (nextMood) {
+                        CharacterMood.THINKING -> CharacterPose.IDLE_BREATHE
+                        CharacterMood.GROOVING -> CharacterPose.GROOVING_TO_DJ
+                        CharacterMood.HAPPY, CharacterMood.EXCITED -> CharacterPose.WAVING_OR_PAW_TAP
+                        else -> CharacterPose.POINTING_AT_UI
+                    }
+                    member.copy(
+                        pose = nextPose,
+                        mood = nextMood,
+                        moodReason = "Tapped ${member.profile.displayName} (${nextMood.displayLabel})",
+                        activeSpeechBubble = nextQuip,
+                        interactionCount = nextCount
+                    )
+                } else {
+                    member
+                }
+            }
+        }
+    }
+
+    fun dragCharacterOnStage(characterId: String, deltaFraction: Float) {
+        if (deltaFraction == 0f) return
+        _stageCast.update { list ->
+            list.map { member ->
+                if (member.profile.id == characterId) {
+                    val nextX = (member.xFraction + deltaFraction).coerceIn(0.04f, 0.94f)
+                    member.copy(
+                        xFraction = nextX,
+                        facingRight = deltaFraction >= 0f,
+                        pose = CharacterPose.WALKING,
+                        mood = CharacterMood.CURIOUS,
+                        moodReason = "Strolling across the Quartz & Pine porch"
+                    )
+                } else {
+                    member
+                }
+            }
+        }
+    }
+
+    fun toggleDjPorchGroove() {
+        val nextGroove = !_djGrooveActive.value
+        _djGrooveActive.value = nextGroove
+        _stageCast.update { list ->
+            val withDj = if (nextGroove && list.none { it.profile.id == HotSpringsTownCast.djShortleaf.id }) {
+                list + CharacterStageInstance(
+                    profile = HotSpringsTownCast.djShortleaf,
+                    xFraction = 0.84f,
+                    facingRight = false,
+                    pose = CharacterPose.GROOVING_TO_DJ,
+                    mood = CharacterMood.GROOVING,
+                    moodReason = "Spinning 92-BPM Ouachita pine vinyl",
+                    activeSpeechBubble = "Quartz & Pine turntables spinning!"
+                )
+            } else {
+                list
+            }
+            withDj.map { member ->
+                if (nextGroove) {
+                    member.copy(
+                        pose = CharacterPose.GROOVING_TO_DJ,
+                        mood = CharacterMood.GROOVING,
+                        moodReason = "Grooving to DJ Shortleaf's 92-BPM vinyl",
+                        activeSpeechBubble = if (member.profile.id == HotSpringsTownCast.djShortleaf.id) {
+                            "Dropping a 92-BPM Ouachita pine groove!"
+                        } else {
+                            member.activeSpeechBubble
+                        }
+                    )
+                } else {
+                    member.copy(
+                        pose = CharacterPose.IDLE_BREATHE,
+                        mood = CharacterMood.CURIOUS,
+                        moodReason = "Paused vinyl groove • Ready to explore"
+                    )
+                }
+            }
+        }
+    }
+
+    fun shuffleHotSpringsTownCrew() {
+        val freshCrew = HotSpringsTownCast.rollRandomTownCrew(
+            includeDj = _djGrooveActive.value || kotlin.random.Random.nextBoolean(),
+            randomNeighborCount = 2
+        )
+        _stageCast.value = freshCrew
+    }
+
+    fun toggleTownNeighborGuest(characterId: String) {
+        val targetProfile = HotSpringsTownCast.communityPool.firstOrNull { it.id == characterId } ?: return
+        _stageCast.update { current ->
+            val exists = current.any { it.profile.id == characterId }
+            if (exists) {
+                current.filterNot { it.profile.id == characterId }
+            } else {
+                val nextX = (0.56f + (current.size % 3) * 0.12f).coerceIn(0.14f, 0.88f)
+                current + CharacterStageInstance(
+                    profile = targetProfile,
+                    xFraction = nextX,
+                    facingRight = false,
+                    pose = if (_djGrooveActive.value) CharacterPose.GROOVING_TO_DJ else CharacterPose.WAVING_OR_PAW_TAP,
+                    activeSpeechBubble = targetProfile.quickTapQuips.first()
+                )
+            }
+        }
+    }
+
     fun sendExplorersToPortal(
         stop: ExplorerPortalStop,
         liveObservedText: String? = null,
@@ -914,8 +1236,22 @@ class StudioViewModel(
             !stop.isExternalWebsite -> buildPlatformWorkspaceSnapshot(stop.urlOrWorkspaceKey)
             else -> "${stop.title} (${stop.urlOrWorkspaceKey}): ${stop.description}"
         }
+        val activeGuests = _stageCast.value.map { it.profile }.filter { !it.isCoreExplorer }
+        // Walk the cast toward the portal viewport
+        _stageCast.update { current ->
+            HotSpringsTownCast.directCrewTowardUiZone(
+                currentCast = current,
+                zone = UiAnchorZone.EXPLORER_PORTAL,
+                djGrooveActive = _djGrooveActive.value
+            )
+        }
         viewModelScope.launch {
-            _explorerTaskState.value = TaskUiState.Running("Rain Cloud & Zeus are exploring '${stop.title}' and talking...")
+            val crewLabel = if (activeGuests.isEmpty()) {
+                "Rain Cloud & Zeus"
+            } else {
+                "Rain Cloud, Zeus & ${activeGuests.joinToString { it.displayName }}"
+            }
+            _explorerTaskState.value = TaskUiState.Running("$crewLabel are exploring '${stop.title}' and chatting...")
             try {
                 val lines = aiService.generateRainAndZeusDialogue(
                     resourceTitle = stop.title,
@@ -923,22 +1259,40 @@ class StudioViewModel(
                     observedContent = contextText,
                     rainOutfit = _rainOutfit.value,
                     zeusGear = _zeusGear.value,
-                    userFocusPrompt = userQuestion
+                    userFocusPrompt = userQuestion,
+                    activeTownGuests = activeGuests,
+                    djGrooveActive = _djGrooveActive.value
                 )
                 _explorerDialogue.value = lines
-                _explorerTaskState.value = TaskUiState.Success("Rain Cloud & Zeus shared ${lines.size} observations.")
+                // Sync newest spoken snippets & poses onto the Compose character stage bubbles!
+                _stageCast.update { castList ->
+                    castList.map { member ->
+                        val matchingLine = lines.lastOrNull { it.characterId == member.profile.id }
+                        if (matchingLine != null) {
+                            member.copy(
+                                activeSpeechBubble = matchingLine.text,
+                                activeGestureCue = matchingLine.gestureCue,
+                                pose = CharacterPose.POINTING_AT_UI
+                            )
+                        } else {
+                            member
+                        }
+                    }
+                }
+                _explorerTaskState.value = TaskUiState.Success("Shared ${lines.size} observations from the crew.")
             } catch (e: TimeoutCancellationException) {
                 _explorerTaskState.value = TaskUiState.Error("Explorer conversation timed out after 60s.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Explorer dialogue failed", e)
-                _explorerTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Could not generate Rain Cloud & Zeus banter.")
+                _explorerTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Could not generate virtual crew banter.")
             }
         }
     }
 
-    fun inspectTabWithExplorers(tabIndex: Int, onReady: () -> Unit = {}) {
+    fun inspectTabWithExplorers(tabIndex: Int, jumpToExplorerTab: Boolean = false, onReady: () -> Unit = {}) {
+        onWorkspaceTabSelected(tabIndex)
         val workspaceKey = when (tabIndex) {
             0 -> "WORKSPACE_STACKER"
             1 -> "WORKSPACE_OVERLOAD"
@@ -948,23 +1302,27 @@ class StudioViewModel(
         val matchingStop = explorerPortals.firstOrNull { it.urlOrWorkspaceKey == workspaceKey }
             ?: explorerPortals.first()
         sendExplorersToPortal(matchingStop)
-        onReady()
+        if (jumpToExplorerTab) {
+            onReady()
+        }
     }
 
     fun snapRainAndZeusScene(extraHighlight: String = "") {
         val stop = _activeExplorerStop.value
         val latestLine = _explorerDialogue.value.lastOrNull()?.text.orEmpty()
+        val activeGuests = _stageCast.value.map { it.profile }.filter { !it.isCoreExplorer }
         viewModelScope.launch {
-            _explorerTaskState.value = TaskUiState.Running("Synthesizing NanoBanana 2.1 snapshot of Rain Cloud & Zeus at '${stop.title}'...")
+            _explorerTaskState.value = TaskUiState.Running("Synthesizing NanoBanana 2.1 snapshot at '${stop.title}'...")
             try {
                 val bmp = aiService.generateExplorerScenePostcard(
                     resourceTitle = stop.title,
                     rainOutfit = _rainOutfit.value,
                     zeusGear = _zeusGear.value,
-                    sceneHighlight = extraHighlight.ifBlank { latestLine.take(220).ifBlank { stop.description } }
+                    sceneHighlight = extraHighlight.ifBlank { latestLine.take(220).ifBlank { stop.description } },
+                    activeTownGuests = activeGuests
                 )
                 _explorerPostcardBitmap.value = bmp
-                _explorerTaskState.value = TaskUiState.Success("Captured custom Rain Cloud & Zeus snapshot!")
+                _explorerTaskState.value = TaskUiState.Success("Captured custom crew snapshot!")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1127,15 +1485,37 @@ class StudioViewModel(
                 id = "init_1",
                 speaker = "Rain Cloud",
                 isZeus = false,
-                gestureCue = "adjusts indigo wide-brim hat & taps holographic tablet",
-                text = "Alright Zeus, size-9 sneakers laced and portal scanner online! Which website or studio workspace should we scout first?"
+                gestureCue = "adjusts indigo wide-brim hat & points cyan reticle at portal",
+                text = "Alright Zeus, size-9 sneakers laced and our Quartz & Pine porch crew is gathered! Which website or FlowStack workspace should we scout first?",
+                characterId = "rain_cloud",
+                roleBadge = "5'7\" • Creator"
             ),
             ExplorerDialogueLine(
                 id = "init_2",
                 speaker = "Zeus",
                 isZeus = true,
-                gestureCue = "perks one ear up, wags white-tipped tail & adjusts LG cyan harness",
-                text = "Collar translator loud and clear, Rain Cloud! My paws are ready—pick any live webpage or one of your FlowStack workspaces above and let's break down what we find together."
+                gestureCue = "perks one ear up, wags white-tipped tail & taps med-lg paw",
+                text = "Collar translator loud and clear, Rain Cloud! One ear perked for trends and paws ready to boop any UI card we inspect!",
+                characterId = "zeus",
+                roleBadge = "60lb Hound"
+            ),
+            ExplorerDialogueLine(
+                id = "init_3",
+                speaker = "DJ Shortleaf",
+                isZeus = false,
+                gestureCue = "cues warm 92-BPM Ouachita pine lo-fi vinyl on the porch deck",
+                text = "Got the twilight Hot Springs vinyl spinning smooth behind y'all—pick any page or workflow node and we'll break down the rhythm together.",
+                characterId = "dj_shortleaf",
+                roleBadge = "Porch DJ"
+            ),
+            ExplorerDialogueLine(
+                id = "init_4",
+                speaker = "Maeve",
+                isZeus = false,
+                gestureCue = "lifts steaming Bathhouse Row sassafras tea mason jar",
+                text = "And if a big ol' website tries giving you content overload, me and Ranger Boone'll help distill it nice and clear.",
+                characterId = "maeve_herbalist",
+                roleBadge = "Herbalist"
             )
         )
     }

@@ -2,9 +2,12 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,8 +34,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MovieFilter
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,7 +67,14 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.ui.characters.CharacterHoverTooltipBox
+import com.example.ui.characters.CharacterMood
+import com.example.ui.characters.CharacterPose
+import com.example.ui.characters.CharacterStageInstance
+import com.example.ui.characters.ComposeCharacterSprite
+import com.example.ui.characters.HotSpringsTownCast
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -72,11 +82,20 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 fun attemptAutoSignIn(
     context: Context,
@@ -84,16 +103,20 @@ fun attemptAutoSignIn(
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
-) {
+): Job? {
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
-        return
+        return null
+    }
+    val activityContext = context.findActivity() ?: run {
+        onUnauthenticated()
+        return null
     }
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         onUnauthenticated()
-        return
+        return null
     }
 
     val googleIdOption = GetGoogleIdOption.Builder()
@@ -107,9 +130,15 @@ fun attemptAutoSignIn(
         .addCredentialOption(googleIdOption)
         .build()
 
-    scope.launch {
+    return scope.launch {
         try {
-            val result = credentialManager.getCredential(context, request)
+            val result = withTimeoutOrNull(3500L) {
+                credentialManager.getCredential(activityContext, request)
+            }
+            if (result == null) {
+                onUnauthenticated()
+                return@launch
+            }
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
@@ -119,6 +148,8 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             onUnauthenticated()
         }
@@ -131,18 +162,23 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
-) {
+    onAuthCancelled: (String) -> Unit = {}
+): Job? {
+    if (Firebase.auth.currentUser != null) {
+        onAuthSuccess()
+        return null
+    }
+
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
-        return
+        onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
+        return null
     }
 
-    val activityContext = context as? Activity ?: run {
+    val activityContext = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In sheet from non-Activity context.")
-        return
+        return null
     }
 
     // Single option per request: GetSignInWithGoogleOption exclusively
@@ -151,7 +187,7 @@ fun onGoogleSignInClicked(
         .addCredentialOption(signInOption)
         .build()
 
-    scope.launch {
+    return scope.launch {
         try {
             val result = credentialManager.getCredential(activityContext, request)
             val credential = result.credential
@@ -161,11 +197,20 @@ fun onGoogleSignInClicked(
                 Firebase.auth.signInWithCredential(authCredential).await()
                 onAuthSuccess()
             } else {
-                onAuthError("Unexpected credential type returned.")
+                onAuthError("Unexpected credential type returned (${credential.type}).")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthCancelled(
+                "Google Sign-In was dismissed before completing. Tap 'Sign in with Google' to choose your account (if no prompt appeared, add a Google Account in Android Settings -> Accounts first)."
+            )
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credentials configured on device: ${e.message}", e)
+            onAuthError(
+                "No Google Account is signed in on this device/emulator yet. Open Android Settings -> Passwords & accounts -> Add account -> Google, then tap 'Sign in with Google' again."
+            )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
@@ -200,15 +245,31 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var statusHint by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
+    var manualMoodOverride by remember { mutableStateOf<CharacterMood?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
             onUnauthenticated = {},
             scope = scope
         )
+    }
+
+    val welcomeRainMood = when {
+        isLoading -> CharacterMood.THINKING
+        errorMessage != null -> CharacterMood.ALERT
+        manualMoodOverride != null -> manualMoodOverride!!
+        else -> CharacterMood.CURIOUS
+    }
+    val welcomeZeusMood = when {
+        isLoading -> CharacterMood.THINKING
+        errorMessage != null -> CharacterMood.ALERT
+        manualMoodOverride != null -> manualMoodOverride!!
+        else -> CharacterMood.HAPPY
     }
 
     Box(
@@ -229,7 +290,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(196.dp)
                     .clip(RoundedCornerShape(24.dp))
             ) {
                 Image(
@@ -267,7 +328,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
 
             Text(
                 text = stringResource(R.string.auth_headline),
@@ -275,7 +336,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 color = MaterialTheme.colorScheme.onBackground
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 text = stringResource(R.string.auth_subheadline),
@@ -283,7 +344,104 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+
+            // Live Mood-Reactive Rain Cloud & Zeus Welcome Preview (Tap either character to cycle moods!)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF10182B),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val rainInst = CharacterStageInstance(
+                            profile = HotSpringsTownCast.rainCloud,
+                            xFraction = 0.25f,
+                            facingRight = true,
+                            pose = if (isLoading) CharacterPose.IDLE_BREATHE else CharacterPose.WAVING_OR_PAW_TAP,
+                            mood = welcomeRainMood,
+                            moodReason = if (isLoading) "Verifying Google Sign-In..." else "Welcoming you to FlowStack"
+                        )
+                        val zeusInst = CharacterStageInstance(
+                            profile = HotSpringsTownCast.zeus,
+                            xFraction = 0.55f,
+                            facingRight = true,
+                            pose = if (isLoading) CharacterPose.IDLE_BREATHE else CharacterPose.WAVING_OR_PAW_TAP,
+                            mood = welcomeZeusMood,
+                            moodReason = if (isLoading) "Waiting on studio key..." else "Ready to scout websites & workflows"
+                        )
+
+                        CharacterHoverTooltipBox(
+                            profile = rainInst.profile,
+                            mood = rainInst.mood,
+                            moodReason = rainInst.moodReason
+                        ) { isHovered ->
+                            ComposeCharacterSprite(
+                                instance = rainInst,
+                                djGrooveActive = welcomeRainMood == CharacterMood.GROOVING,
+                                isSpeaking = false,
+                                isHovered = isHovered,
+                                compactScale = true,
+                                modifier = Modifier.clickable {
+                                    manualMoodOverride = (manualMoodOverride ?: welcomeRainMood).nextMood()
+                                }
+                            )
+                        }
+
+                        CharacterHoverTooltipBox(
+                            profile = zeusInst.profile,
+                            mood = zeusInst.mood,
+                            moodReason = zeusInst.moodReason
+                        ) { isHovered ->
+                            ComposeCharacterSprite(
+                                instance = zeusInst,
+                                djGrooveActive = welcomeZeusMood == CharacterMood.GROOVING,
+                                isSpeaking = false,
+                                isHovered = isHovered,
+                                compactScale = true,
+                                modifier = Modifier.clickable {
+                                    manualMoodOverride = (manualMoodOverride ?: welcomeZeusMood).nextMood()
+                                }
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Rain Cloud & Zeus • Live Guides",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (isLoading) {
+                                "Thinking • Connecting your Google Account to sync workflows & digests..."
+                            } else {
+                                "Tap us to preview moods, then sign in with Google to launch the studio!"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -296,7 +454,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 FeatureBadge("Q&A, Forums & Polls", Icons.Default.Forum)
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(22.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -317,7 +475,11 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 
                     Button(
                         onClick = {
+                            // Cancel any silent background credential check so interactive sign-in never collides
+                            autoSignInJob?.cancel()
+                            autoSignInJob = null
                             errorMessage = null
+                            statusHint = null
                             isLoading = true
                             onGoogleSignInClicked(
                                 context = context,
@@ -331,8 +493,9 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                     errorMessage = msg
                                 },
                                 scope = scope,
-                                onAuthCancelled = {
+                                onAuthCancelled = { hint ->
                                     isLoading = false
+                                    statusHint = hint
                                 }
                             )
                         },
@@ -353,6 +516,11 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 2.5.dp
                             )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Connecting Google Account...",
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         } else {
                             Text(
                                 text = stringResource(R.string.sign_in_with_google),
@@ -361,12 +529,23 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         }
                     }
 
+                    if (statusHint != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = statusHint.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.testTag("auth_status_hint")
+                        )
+                    }
+
                     if (errorMessage != null) {
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = errorMessage.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("auth_error_text")
                         )
                     }
                 }
@@ -376,20 +555,32 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 }
 
 @Composable
-private fun FeatureBadge(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    AssistChip(
-        onClick = {},
-        label = { Text(text, style = MaterialTheme.typography.labelMedium) },
-        leadingIcon = {
+private fun FeatureBadge(text: String, icon: ImageVector) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.border(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(10.dp)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
-        },
-        colors = AssistChipDefaults.assistChipColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
 }

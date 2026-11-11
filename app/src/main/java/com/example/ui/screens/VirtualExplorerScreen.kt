@@ -7,17 +7,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +21,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -45,19 +34,20 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,24 +67,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
 import com.example.data.model.ExplorerDialogueLine
 import com.example.data.model.ExplorerPortalStop
+import com.example.ui.characters.CharacterAvatarMedallion
+import com.example.ui.characters.CharacterHoverTooltipBox
+import com.example.ui.characters.CharacterMood
+import com.example.ui.characters.HotSpringsTownCast
+import com.example.ui.characters.InteractiveCharacterStageDock
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MintSuccess
-import com.example.ui.theme.NeuralViolet
 import com.example.ui.theme.SignalAmber
 import com.example.ui.viewmodel.StudioViewModel
 import com.example.ui.viewmodel.TaskUiState
@@ -106,13 +96,13 @@ import java.util.Locale
 private val RAIN_OUTFIT_PRESETS = listOf(
     "Botanical Explorer Hat" to "Indigo tie-dye wide-brim hat, size S teal & amber botanical jacket, size 0 dark slate pants, size 9 cyan high-tops",
     "Cozy Patchwork Studio" to "Size S earth-toned & plum patchwork velvet hoodie, size 0 slim black studio pants, size 9 low-top kicks",
-    "Midnight Neon Tech" to "Size S cropped midnight-cyan utility jacket, size 0 tailored cargo trousers, size 9 holographic runners"
+    "Ouachita Trail Utility" to "Size S cropped pine-and-cyan trail jacket, size 0 tailored cargo trousers, size 9 trail runners"
 )
 
 private val ZEUS_GEAR_PRESETS = listOf(
     "LG Cyan Explorer Harness" to "LG electric-cyan & amber tactical explorer harness, silver bone collar tag, med-lg trail paws",
-    "LG Sky Bandana & Vest" to "LG sky-blue studio bandana with padded charcoal producer vest, silver bone tag, med-lg grippy paw pads",
-    "LG Acoustic Hoodie" to "LG cozy heather-slate dog hoodie with glowing waveform patch, translating collar badge, med-lg paws"
+    "LG Quartz & Pine Vest" to "LG forest-pine bandana with padded charcoal producer vest, silver bone tag, med-lg grippy paw pads",
+    "LG Porch Hoodie" to "LG cozy heather-slate dog hoodie with glowing waveform patch, translating collar badge, med-lg paws"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -130,16 +120,19 @@ fun VirtualExplorerScreen(
     val dialogue by viewModel.explorerDialogue.collectAsStateWithLifecycle()
     val taskState by viewModel.explorerTaskState.collectAsStateWithLifecycle()
     val postcardBitmap by viewModel.explorerPostcardBitmap.collectAsStateWithLifecycle()
+    val stageCast by viewModel.stageCast.collectAsStateWithLifecycle()
+    val djGrooveActive by viewModel.djGrooveActive.collectAsStateWithLifecycle()
 
-    var showWardrobeSheet by rememberSaveable { mutableStateOf(false) }
+    var showCrewAndWardrobeSheet by rememberSaveable { mutableStateOf(false) }
     var customUrlInput by rememberSaveable { mutableStateOf("https://developer.android.com/ai") }
     var livePageTitle by remember { mutableStateOf(activeStop.title) }
     var livePageExtract by remember { mutableStateOf("") }
     var webLoadingProgress by remember { mutableIntStateOf(100) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    var userPromptToDuo by rememberSaveable { mutableStateOf("") }
+    var userPromptToCrew by rememberSaveable { mutableStateOf("") }
     var speakingLineId by remember { mutableStateOf<String?>(null) }
+    var speakingCharacterId by remember { mutableStateOf<String?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
 
     val tts = remember {
@@ -162,14 +155,11 @@ fun VirtualExplorerScreen(
 
     fun speakSingleLine(line: ExplorerDialogueLine) {
         if (!ttsReady) return
+        val profile = HotSpringsTownCast.findProfile(line.characterId.ifBlank { line.speaker })
         speakingLineId = line.id
-        if (line.isZeus) {
-            tts.setPitch(0.79f)
-            tts.setSpeechRate(0.99f)
-        } else {
-            tts.setPitch(1.09f)
-            tts.setSpeechRate(1.03f)
-        }
+        speakingCharacterId = profile.id
+        tts.setPitch(profile.ttsPitch)
+        tts.setSpeechRate(profile.ttsRate)
         tts.speak(line.text, TextToSpeech.QUEUE_FLUSH, null, line.id)
     }
 
@@ -177,40 +167,21 @@ fun VirtualExplorerScreen(
         if (!ttsReady || dialogue.isEmpty()) return
         scope.launch {
             for (line in dialogue) {
+                val profile = HotSpringsTownCast.findProfile(line.characterId.ifBlank { line.speaker })
                 speakingLineId = line.id
-                if (line.isZeus) {
-                    tts.setPitch(0.79f)
-                    tts.setSpeechRate(0.99f)
-                } else {
-                    tts.setPitch(1.09f)
-                    tts.setSpeechRate(1.03f)
-                }
+                speakingCharacterId = profile.id
+                tts.setPitch(profile.ttsPitch)
+                tts.setSpeechRate(profile.ttsRate)
                 tts.speak(line.text, TextToSpeech.QUEUE_FLUSH, null, line.id)
                 val estDurationMs = (line.text.length * 58L).coerceIn(2200L, 9500L)
                 delay(estDurationMs)
             }
             speakingLineId = null
+            speakingCharacterId = null
         }
     }
 
-    val portalIndex = remember(activeStop.id) {
-        viewModel.explorerPortals.indexOfFirst { it.id == activeStop.id }.coerceAtLeast(0)
-    }
-    val stageShiftFraction by animateFloatAsState(
-        targetValue = (portalIndex % 4) / 3f,
-        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-        label = "explorer_stage_walk"
-    )
-    val infiniteAnim = rememberInfiniteTransition(label = "duo_idle_bob")
-    val bobOffset by infiniteAnim.animateFloat(
-        initialValue = -3f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bob_offset"
-    )
+    val latestLine = dialogue.lastOrNull()
 
     LazyColumn(
         modifier = Modifier
@@ -219,118 +190,117 @@ fun VirtualExplorerScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Animated Virtual Stage: Rain Cloud & Zeus
+        // 1. Hero Compose Character Rendering Stage: Rain Cloud, Zeus, DJ Shortleaf & Hot Springs Crew
         item {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column {
-                    Box(
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                InteractiveCharacterStageDock(
+                    cast = stageCast,
+                    djGrooveActive = djGrooveActive,
+                    speakingCharacterId = speakingCharacterId ?: latestLine?.characterId,
+                    activeUiZoneTitle = activeStop.title,
+                    latestDialogueSpeaker = latestLine?.speaker ?: "Rain Cloud & Zeus",
+                    latestDialogueSnippet = latestLine?.text ?: "Tap any character or explore a website together!",
+                    isHeroMode = true,
+                    onTapCharacter = { id -> viewModel.tapCharacterOnStage(id) },
+                    onDragCharacter = { id, delta -> viewModel.dragCharacterOnStage(id, delta) },
+                    onShuffleTownCrew = { viewModel.shuffleHotSpringsTownCrew() },
+                    onToggleDjGroove = { viewModel.toggleDjPorchGroove() },
+                    onInspectCurrentUiWithCrew = {
+                        val observed = if (activeStop.isExternalWebsite && livePageExtract.isNotBlank()) {
+                            "Page Title: $livePageTitle\nVisible Webpage Content:\n$livePageExtract"
+                        } else null
+                        viewModel.sendExplorersToPortal(
+                            stop = activeStop.copy(title = livePageTitle.ifBlank { activeStop.title }),
+                            liveObservedText = observed
+                        )
+                    },
+                    onSelectMoodOverride = { selectedMood ->
+                        viewModel.setExplorerMood(selectedMood)
+                    }
+                )
+
+                // Hot Springs Crew Roster & Physical Proportions / Wardrobe Toggle Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = { showCrewAndWardrobeSheet = !showCrewAndWardrobeSheet },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(250.dp)
+                            .weight(1f)
+                            .testTag("toggle_wardrobe_button")
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_explorers_duo_portal_1794349924328),
-                            contentDescription = "Rain Cloud and Zeus virtual exploration portal",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color(0x550B0F1A),
-                                            Color(0xCC0B0F1A),
-                                            Color(0xF50B0F1A)
-                                        )
-                                    )
-                                )
-                        )
-
-                        // Top Status Badge
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0xCC0B0F1A))
-                                    .border(1.dp, ElectricCyan.copy(alpha = 0.6f), RoundedCornerShape(50))
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "NOW SCOUTING: ${activeStop.title.uppercase()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ElectricCyan
-                                )
-                            }
-
-                            FilledTonalButton(
-                                onClick = { showWardrobeSheet = !showWardrobeSheet },
-                                modifier = Modifier.testTag("toggle_wardrobe_button")
-                            ) {
-                                Icon(Icons.Default.Checkroom, contentDescription = "Character fit and gear", modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (showWardrobeSheet) "Hide Fit" else "Specs & Gear")
-                            }
-                        }
-
-                        // Animated Character Avatars Walking & Talking on Stage
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .offset(x = ((stageShiftFraction - 0.5f) * 26f).dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            val rainSpeaking = dialogue.firstOrNull { it.id == speakingLineId }?.isZeus == false ||
-                                taskState is TaskUiState.Running
-                            CharacterStageAvatarCard(
-                                name = "Rain Cloud",
-                                subtitle = "5'7\" • 100 lbs • Long Legs",
-                                drawableRes = R.drawable.img_char_rain_cloud_1794349920532,
-                                accentColor = ElectricCyan,
-                                isHighlighted = rainSpeaking,
-                                verticalBob = bobOffset
-                            )
-
-                            val zeusSpeaking = dialogue.firstOrNull { it.id == speakingLineId }?.isZeus == true ||
-                                taskState is TaskUiState.Running
-                            CharacterStageAvatarCard(
-                                name = "Zeus",
-                                subtitle = "60 lbs • LG Harness • Med-LG Paws",
-                                drawableRes = R.drawable.img_char_zeus_1794349924237,
-                                accentColor = SignalAmber,
-                                isHighlighted = zeusSpeaking,
-                                verticalBob = -bobOffset
-                            )
-                        }
+                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (showCrewAndWardrobeSheet) "Hide Hot Springs Cast & Fit" else "Hot Springs Cast & Character Fit (${stageCast.size})")
                     }
 
-                    // Expandable Character Physical Specs & Wardrobe Customizer
-                    AnimatedVisibility(visible = showWardrobeSheet) {
+                    OutlinedButton(
+                        onClick = { viewModel.shuffleHotSpringsTownCrew() },
+                        modifier = Modifier.testTag("explorer_randomize_neighbors_button")
+                    ) {
+                        Icon(Icons.Default.Casino, contentDescription = "Randomize Hot Springs neighbors", modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Random Crew")
+                    }
+                }
+
+                // Expandable Hot Springs Forest-Town Cast Picker + Rain Cloud & Zeus Proportions/Gear
+                AnimatedVisibility(visible = showCrewAndWardrobeSheet) {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "RAIN CLOUD PROFILE • 5'7\" • Small Frame • 100 lbs • Long Legs • Shirt S • Pants 0 • Shoe 9",
+                                text = "HOT SPRINGS, AR • SMALL FOREST TOWN NEIGHBORS (TAP TO INVITE / STEP OFF PORCH)",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = ElectricCyan
+                                color = MintSuccess
                             )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                HotSpringsTownCast.communityPool.forEach { neighbor ->
+                                    val stageMember = stageCast.firstOrNull { it.profile.id == neighbor.id }
+                                    val onStage = stageMember != null
+                                    CharacterHoverTooltipBox(
+                                        profile = neighbor,
+                                        mood = stageMember?.mood,
+                                        moodReason = stageMember?.moodReason.orEmpty()
+                                    ) { isHovered ->
+                                        FilterChip(
+                                            selected = onStage,
+                                            onClick = { viewModel.toggleTownNeighborGuest(neighbor.id) },
+                                            label = { Text("${neighbor.displayName} • ${neighbor.shortBadge}") },
+                                            leadingIcon = {
+                                                CharacterAvatarMedallion(
+                                                    profile = neighbor,
+                                                    size = 20.dp,
+                                                    mood = stageMember?.mood ?: CharacterMood.CURIOUS,
+                                                    isHighlighted = onStage || isHovered
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("neighbor_chip_${neighbor.id}")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Checkroom, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "RAIN CLOUD • 5'7\" • Small Frame • 100 lbs • Long Legs • Shirt S • Pants 0 • Shoe 9",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ElectricCyan
+                                )
+                            }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 RAIN_OUTFIT_PRESETS.forEach { (label, fullDesc) ->
                                     FilterChip(
@@ -341,18 +311,20 @@ fun VirtualExplorerScreen(
                                 }
                             }
 
-                            Text(
-                                text = "ZEUS PROFILE • 60 lbs • Spotted Hound-Pointer • LG Clothes & Harnesses • Med-LG Paws",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SignalAmber
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Pets, contentDescription = null, tint = SignalAmber, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "ZEUS • 60 lbs • 1 Flopped / 1 Perked Ear • LG Clothes & Harnesses • Med-LG Paws",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SignalAmber
+                                )
+                            }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ZEUS_GEAR_PRESETS.forEach { (label, fullDesc) ->
                                     FilterChip(
                                         selected = zeusGear == fullDesc,
                                         onClick = { viewModel.updateExplorerWardrobe(rainOutfit, fullDesc) },
-                                        label = { Text(label) },
-                                        leadingIcon = { Icon(Icons.Default.Pets, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                        label = { Text(label) }
                                     )
                                 }
                             }
@@ -366,7 +338,7 @@ fun VirtualExplorerScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "SEND RAIN CLOUD & ZEUS TO ANY WEBSITE OR PLATFORM RESOURCE",
+                    text = "SEND RAIN CLOUD, ZEUS & THE TOWN CREW TO ANY WEBSITE OR WORKSPACE",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -394,7 +366,6 @@ fun VirtualExplorerScreen(
                     }
                 }
 
-                // Custom Website URL Navigator Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,7 +392,7 @@ fun VirtualExplorerScreen(
                                 category = "Live Website",
                                 urlOrWorkspaceKey = normalized,
                                 isExternalWebsite = true,
-                                description = "User-entered website explored live by Rain Cloud & Zeus: $normalized"
+                                description = "User-entered website explored live by Rain Cloud, Zeus & Hot Springs neighbors: $normalized"
                             )
                             viewModel.sendExplorersToPortal(customStop)
                         },
@@ -436,7 +407,7 @@ fun VirtualExplorerScreen(
             }
         }
 
-        // 3. Interactive Viewport (Real Embedded WebView for Websites OR Live Workspace Inspector)
+        // 3. Interactive Viewport (Embedded WebView for Websites OR Live Workspace Inspector)
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -485,7 +456,7 @@ fun VirtualExplorerScreen(
                                 ) {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Discuss Page")
+                                    Text("Porch Chat")
                                 }
                             }
                         }
@@ -493,7 +464,9 @@ fun VirtualExplorerScreen(
                         if (webLoadingProgress in 1..99) {
                             LinearProgressIndicator(
                                 progress = { webLoadingProgress / 100f },
-                                modifier = Modifier.fillMaxWidth().height(4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp),
                                 color = ElectricCyan
                             )
                         }
@@ -508,7 +481,6 @@ fun VirtualExplorerScreen(
                             }
                         )
                     } else {
-                        // Internal Platform Resource Inspector Card
                         val snapshotText = viewModel.buildPlatformWorkspaceSnapshot(activeStop.urlOrWorkspaceKey)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -552,14 +524,14 @@ fun VirtualExplorerScreen(
                         ) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Refresh Rain Cloud & Zeus Commentary on Workspace")
+                            Text("Have Rain Cloud, Zeus & Town Crew Discuss Workspace")
                         }
                     }
                 }
             }
         }
 
-        // 4. Rain Cloud & Zeus Conversation Controls & Live Banter Feed
+        // 4. Multi-Character Porch Banter Header & Multi-Voice Playback
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -568,7 +540,7 @@ fun VirtualExplorerScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "RAIN CLOUD & ZEUS LIVE COMMENTARY",
+                        text = "QUARTZ & PINE PORCH LIVE COMMENTARY",
                         style = MaterialTheme.typography.labelMedium,
                         color = MintSuccess
                     )
@@ -595,7 +567,7 @@ fun VirtualExplorerScreen(
                         onClick = { playFullConversationAloud() },
                         modifier = Modifier.testTag("play_duo_banter_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speak conversation aloud", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speak porch conversation aloud", modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Play Voices")
                     }
@@ -603,6 +575,7 @@ fun VirtualExplorerScreen(
                         onClick = {
                             tts.stop()
                             speakingLineId = null
+                            speakingCharacterId = null
                         },
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -613,8 +586,13 @@ fun VirtualExplorerScreen(
         }
 
         items(dialogue, key = { it.id }) { line ->
+            val stageMember = stageCast.firstOrNull {
+                it.profile.id == HotSpringsTownCast.findProfile(line.characterId.ifBlank { line.speaker }).id
+            }
             ExplorerDialogueCard(
                 line = line,
+                currentMood = stageMember?.mood ?: CharacterMood.CURIOUS,
+                moodReason = stageMember?.moodReason.orEmpty(),
                 isSpeakingNow = speakingLineId == line.id,
                 onReplayLine = { speakSingleLine(line) }
             )
@@ -628,14 +606,14 @@ fun VirtualExplorerScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "JOIN THEIR EXPLORATION OR SNAP A SCENE",
+                        text = "ASK THE PORCH CREW OR SNAP A NANOBANANA SCENE",
                         style = MaterialTheme.typography.labelMedium,
                         color = ElectricCyan
                     )
                     OutlinedTextField(
-                        value = userPromptToDuo,
-                        onValueChange = { userPromptToDuo = it },
-                        label = { Text("Ask Rain Cloud & Zeus about what they're seeing...") },
+                        value = userPromptToCrew,
+                        onValueChange = { userPromptToCrew = it },
+                        label = { Text("Ask Rain Cloud, Zeus, DJ Shortleaf & the town crew...") },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier
@@ -649,8 +627,8 @@ fun VirtualExplorerScreen(
                     ) {
                         Button(
                             onClick = {
-                                val question = userPromptToDuo.trim()
-                                userPromptToDuo = ""
+                                val question = userPromptToCrew.trim()
+                                userPromptToCrew = ""
                                 val currentContext = if (activeStop.isExternalWebsite && livePageExtract.isNotBlank()) {
                                     "Page: $livePageTitle\n$livePageExtract"
                                 } else null
@@ -660,7 +638,7 @@ fun VirtualExplorerScreen(
                                     userQuestion = question
                                 )
                             },
-                            enabled = taskState !is TaskUiState.Running && userPromptToDuo.isNotBlank(),
+                            enabled = taskState !is TaskUiState.Running && userPromptToCrew.isNotBlank(),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
@@ -668,11 +646,11 @@ fun VirtualExplorerScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Ask Duo")
+                            Text("Ask Crew")
                         }
 
                         FilledTonalButton(
-                            onClick = { viewModel.snapRainAndZeusScene(userPromptToDuo) },
+                            onClick = { viewModel.snapRainAndZeusScene(userPromptToCrew) },
                             enabled = taskState !is TaskUiState.Running,
                             modifier = Modifier
                                 .height(50.dp)
@@ -694,73 +672,24 @@ fun VirtualExplorerScreen(
 }
 
 @Composable
-private fun CharacterStageAvatarCard(
-    name: String,
-    subtitle: String,
-    drawableRes: Int,
-    accentColor: Color,
-    isHighlighted: Boolean,
-    verticalBob: Float
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(142.dp)
-            .graphicsLayer { translationY = verticalBob }
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xD9121829))
-            .border(
-                width = if (isHighlighted) 2.2.dp else 1.dp,
-                color = if (isHighlighted) accentColor else Color.White.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(18.dp)
-            )
-            .padding(8.dp)
-    ) {
-        Image(
-            painter = painterResource(id = drawableRes),
-            contentDescription = "$name virtual avatar",
-            modifier = Modifier
-                .size(96.dp)
-                .clip(RoundedCornerShape(14.dp)),
-            contentScale = ContentScale.Crop
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleSmall,
-            color = accentColor,
-            maxLines = 1
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
 private fun ExplorerDialogueCard(
     line: ExplorerDialogueLine,
+    currentMood: CharacterMood,
+    moodReason: String,
     isSpeakingNow: Boolean,
     onReplayLine: () -> Unit
 ) {
-    val avatarRes = if (line.isZeus) {
-        R.drawable.img_char_zeus_1794349924237
-    } else {
-        R.drawable.img_char_rain_cloud_1794349920532
-    }
-    val accent = if (line.isZeus) SignalAmber else ElectricCyan
+    val profile = HotSpringsTownCast.findProfile(line.characterId.ifBlank { line.speaker })
+    val accent = Color(profile.primaryAccentArgb)
     val borderCol = if (isSpeakingNow) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
 
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (line.isZeus) {
-                MaterialTheme.colorScheme.surfaceVariant
-            } else {
+            containerColor = if (profile.isCoreExplorer) {
                 MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
             }
         ),
         modifier = Modifier
@@ -772,15 +701,18 @@ private fun ExplorerDialogueCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Image(
-                painter = painterResource(id = avatarRes),
-                contentDescription = "${line.speaker} portrait",
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, accent, CircleShape),
-                contentScale = ContentScale.Crop
-            )
+            CharacterHoverTooltipBox(
+                profile = profile,
+                mood = currentMood,
+                moodReason = moodReason
+            ) { isHovered ->
+                CharacterAvatarMedallion(
+                    profile = profile,
+                    size = 52.dp,
+                    mood = currentMood,
+                    isHighlighted = isSpeakingNow || isHovered
+                )
+            }
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
@@ -789,9 +721,10 @@ private fun ExplorerDialogueCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (line.isZeus) "Zeus • 60lb Co-Explorer" else "Rain Cloud • 5'7\" Creator",
+                        text = "${profile.displayName} • ${profile.hometownRole}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = accent
+                        color = accent,
+                        modifier = Modifier.weight(1f)
                     )
                     IconButton(
                         onClick = onReplayLine,
@@ -799,7 +732,7 @@ private fun ExplorerDialogueCard(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Play ${line.speaker} voice line",
+                            contentDescription = "Play ${profile.displayName} voice line",
                             tint = accent
                         )
                     }
@@ -826,13 +759,13 @@ private fun ExplorerDialogueCard(
 private fun ExplorerPostcardPreview(bmp: Bitmap, title: String) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "NANOBANANA SNAPSHOT: RAIN CLOUD & ZEUS AT ${title.uppercase()}",
+            text = "NANOBANANA SNAPSHOT: HOT SPRINGS CREW AT ${title.uppercase()}",
             style = MaterialTheme.typography.labelSmall,
             color = SignalAmber
         )
         Image(
             bitmap = bmp.asImageBitmap(),
-            contentDescription = "Generated scene of Rain Cloud and Zeus exploring $title",
+            contentDescription = "Generated scene of Rain Cloud, Zeus, and Hot Springs crew exploring $title",
             modifier = Modifier
                 .fillMaxWidth()
                 .height(210.dp)
@@ -856,6 +789,7 @@ private fun EmbeddedExplorerWebView(
             .height(310.dp)
             .clip(RoundedCornerShape(14.dp))
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
