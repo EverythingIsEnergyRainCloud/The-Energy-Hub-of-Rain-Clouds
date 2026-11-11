@@ -402,5 +402,52 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(notebookId) && existing().userId == request.auth.uid;
     }
+
+    // --- 7. RESEARCH VAULT (SAVED VIDEO LINKS & FILES) VALIDATION & RULES ---
+    function isValidResearchItem(data) {
+      return data.keys().hasAll([
+               'userId', 'title', 'sourceType', 'urlOrUri',
+               'notesOrTranscript', 'tags', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'title', 'sourceType', 'urlOrUri',
+               'notesOrTranscript', 'tags', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.sourceType is string &&
+             data.sourceType in [
+               'YOUTUBE_VIDEO', 'VIDEO_LINK', 'GOOGLE_PHOTO_VIDEO',
+               'SUNO_TRACK', 'FILE_OR_NOTE', 'WEB_PORTAL'
+             ] &&
+             data.urlOrUri is string && data.urlOrUri.size() >= 1 && data.urlOrUri.size() <= 1200 &&
+             data.notesOrTranscript is string && data.notesOrTranscript.size() <= 8000 &&
+             isBoundedStringList(data.tags, 8, 50) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /research_items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidResearchItem(incoming()) &&
+                       incoming().userId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidResearchItem(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'sourceType', 'urlOrUri', 'notesOrTranscript', 'tags', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(itemId) && existing().userId == request.auth.uid;
+    }
   }
 }
+

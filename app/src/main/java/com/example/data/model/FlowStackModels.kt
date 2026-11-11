@@ -283,8 +283,33 @@ data class SunoTrackItem(
     val bpm: Int,
     val lyricsOrNotes: String,
     val audioSourcePathOrUrl: String,
-    val isLocalFile: Boolean
+    val isLocalFile: Boolean,
+    val visualUri: String = ""
 )
+
+@IgnoreExtraProperties
+data class ResearchItem(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val sourceType: String = "YOUTUBE_VIDEO",
+    val urlOrUri: String = "",
+    val notesOrTranscript: String = "",
+    val tags: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class YouTubeVideoItem(
+    val videoId: String,
+    val title: String,
+    val channelTitle: String,
+    val description: String,
+    val publishedAt: String,
+    val thumbnailUrl: String
+) {
+    val watchUrl: String get() = "https://www.youtube.com/watch?v=$videoId"
+}
 
 data class SesameChatTurn(
     val id: String,
@@ -311,4 +336,67 @@ data class ExplorerPortalStop(
     val isExternalWebsite: Boolean,
     val description: String
 )
+
+enum class CharacterTaskType(
+    val displayLabel: String,
+    val shortBadge: String,
+    val promptDirective: String
+) {
+    ANALYZE_VIDEO(
+        displayLabel = "Analyze Video & Takeaways",
+        shortBadge = "Video Analysis",
+        promptDirective = "Break down the assigned video or media content into concrete takeaways, standout moments, and practical creator insights."
+    ),
+    COMPILE_RESEARCH_SOURCES(
+        displayLabel = "Compile Saved Links & Files",
+        shortBadge = "Research Compile",
+        promptDirective = "Synthesize the assigned saved video links, transcripts, and research files into a cohesive, source-grounded research brief."
+    ),
+    MECHANICS_AND_FREEDOM_CHECK(
+        displayLabel = "Hands-On Reality & Freedom Check",
+        shortBadge = "Real-World & Rights",
+        promptDirective = "Skip partisan politics completely; evaluate how practical, hands-on, self-reliant, and respectful of individual rights and creator freedom this content really is."
+    ),
+    SCOUT_TRENDS_AND_HOOKS(
+        displayLabel = "Scout Trends & Story Hooks",
+        shortBadge = "Trends & Hooks",
+        promptDirective = "Sniff out emerging audience trends, high-retention opening hooks, and memorable voiceover angles."
+    ),
+    JAM_SESSION_CURATOR(
+        displayLabel = "Soundtrack & Jam Session Vibe",
+        shortBadge = "Jam Session",
+        promptDirective = "Design a musical rhythm, Suno soundtrack direction, BPM groove, and porch jammin' session vibe matching this content."
+    ),
+    WORKFLOW_CODE_TINKER(
+        displayLabel = "Workflow & Automation Blueprint",
+        shortBadge = "Pipeline Tinker",
+        promptDirective = "Map how to automate or wire this content into a clean AI node stack or script."
+    )
+}
+
+data class CharacterTaskAssignment(
+    val id: String,
+    val characterId: String,
+    val taskType: CharacterTaskType,
+    val contentTitle: String,
+    val contentSourceType: String, // YOUTUBE_VIDEO, GOOGLE_PHOTO_VIDEO, RESEARCH_VAULT, SUNO_TRACK, WEB_PORTAL
+    val contentUrlOrUri: String,
+    val contentNotes: String,
+    val attachedVaultItemIds: List<String> = emptyList(),
+    val isRunning: Boolean = false,
+    val resultSummary: String = "",
+    val gestureHeadline: String = "",
+    val errorMessage: String? = null
+)
+
+data class CrewResearchCompilationResult(
+    val title: String,
+    val executiveSynthesis: String,
+    val crossSourceConnections: List<String>,
+    val actionableNextSteps: List<String>,
+    val crewDialogue: List<ExplorerDialogueLine>,
+    val sourceCount: Int
+)
+
+
 

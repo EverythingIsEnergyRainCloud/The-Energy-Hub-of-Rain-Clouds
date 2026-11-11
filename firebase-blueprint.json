@@ -415,6 +415,26 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "title", "sourcesText", "studyGuide", "audioOverviewScript", "createdAt", "updatedAt"]
+    },
+    "ResearchItem": {
+      "title": "ResearchItem",
+      "description": "Saved video links (YouTube, web streams, Suno tracks) and attached media/document files for compiling creator research content.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Display title of the saved video link or media file." },
+        "sourceType": {
+          "type": "string",
+          "enum": ["YOUTUBE_VIDEO", "VIDEO_LINK", "GOOGLE_PHOTO_VIDEO", "SUNO_TRACK", "FILE_OR_NOTE", "WEB_PORTAL"],
+          "description": "Classification of the saved research asset."
+        },
+        "urlOrUri": { "type": "string", "description": "YouTube/Web URL or local/cloud content URI reference." },
+        "notesOrTranscript": { "type": "string", "description": "Creator notes, extracted metadata, or transcript excerpt." },
+        "tags": { "type": "array", "description": "Bounded list (up to 8) of research topic tags." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "sourceType", "urlOrUri", "notesOrTranscript", "tags", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -445,6 +465,11 @@
     "/notebooks/{notebookId}": {
       "schema": "NotebookEntry",
       "description": "Creator-owned Gemini Notebook workspaces."
+    },
+    "/research_items/{itemId}": {
+      "schema": "ResearchItem",
+      "description": "Creator-owned saved video links and media files for compiling research."
     }
   }
 }
+

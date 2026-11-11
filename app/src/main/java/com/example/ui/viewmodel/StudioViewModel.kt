@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -9,10 +10,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
+import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.ai.AiOrchestratorService
 import com.example.data.ai.OverloadAnalysisResult
 import com.example.data.model.AiServiceType
+import com.example.data.model.CharacterTaskAssignment
+import com.example.data.model.CharacterTaskType
 import com.example.data.model.ContentDigest
+import com.example.data.model.CrewResearchCompilationResult
 import com.example.data.model.ExplorerDialogueLine
 import com.example.data.model.ExplorerPortalStop
 import com.example.data.model.ForumPost
@@ -20,15 +25,20 @@ import com.example.data.model.NodeRunStatus
 import com.example.data.model.NotebookEntry
 import com.example.data.model.Poll
 import com.example.data.model.QaItem
+import com.example.data.model.ResearchItem
 import com.example.data.model.SesameChatTurn
 import com.example.data.model.SunoTrackItem
 import com.example.data.model.VideoStoryboardScene
 import com.example.data.model.Workflow
 import com.example.data.model.WorkflowEdgeData
 import com.example.data.model.WorkflowNodeData
+import com.example.data.model.YouTubeVideoItem
 import com.example.data.repository.FlowStackRepository
+import com.example.media.SunoLinkParser
+import com.example.media.SunoPlayerController
 import com.example.media.SunoStemSynthesizer
 import com.example.media.VideoClipEncoder
+import com.example.media.VideoFrameExtractor
 import com.example.ui.characters.CharacterMood
 import com.example.ui.characters.CharacterPose
 import com.example.ui.characters.CharacterStageInstance
@@ -158,8 +168,29 @@ class StudioViewModel(
     private val _sunoTaskState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
     val sunoTaskState: StateFlow<TaskUiState> = _sunoTaskState.asStateFlow()
 
-    private val _sunoTracks = MutableStateFlow<List<SunoTrackItem>>(emptyList())
-    val sunoTracks: StateFlow<List<SunoTrackItem>> = _sunoTracks.asStateFlow()
+    val sunoTracks: StateFlow<List<SunoTrackItem>> = SunoPlayerController.queue
+    val sunoCurrentTrackId: StateFlow<String?> = SunoPlayerController.currentTrackId
+    val sunoIsPlaying: StateFlow<Boolean> = SunoPlayerController.isPlaying
+    val sunoIsShuffleEnabled: StateFlow<Boolean> = SunoPlayerController.isShuffleEnabled
+    val sunoIsBackgroundPlayEnabled: StateFlow<Boolean> = SunoPlayerController.isBackgroundPlayEnabled
+    val sunoGalleryVisualUris: StateFlow<List<String>> = SunoPlayerController.galleryBackdropUris
+    val sunoPlayerError: StateFlow<String?> = SunoPlayerController.playerError
+
+    // --- 3A. RESEARCH VAULT (SAVED VIDEO LINKS & FILES) + YOUTUBE STATE ---
+    val researchItems: StateFlow<DataState<List<ResearchItem>>> =
+        repository.observeUserResearchItems(currentUserId).toDataStateFlow("Failed to load Research Vault")
+
+    private val _researchTaskState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
+    val researchTaskState: StateFlow<TaskUiState> = _researchTaskState.asStateFlow()
+
+    private val _latestCrewCompilation = MutableStateFlow<CrewResearchCompilationResult?>(null)
+    val latestCrewCompilation: StateFlow<CrewResearchCompilationResult?> = _latestCrewCompilation.asStateFlow()
+
+    private val _youtubeVideos = MutableStateFlow<List<YouTubeVideoItem>>(emptyList())
+    val youtubeVideos: StateFlow<List<YouTubeVideoItem>> = _youtubeVideos.asStateFlow()
+
+    private val _youtubeFetchState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
+    val youtubeFetchState: StateFlow<TaskUiState> = _youtubeFetchState.asStateFlow()
 
     private val _sesameTaskState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
     val sesameTaskState: StateFlow<TaskUiState> = _sesameTaskState.asStateFlow()
@@ -192,6 +223,11 @@ class StudioViewModel(
     )
     val zeusGear: StateFlow<String> = _zeusGear.asStateFlow()
 
+    private val _charzOutfit = MutableStateFlow(
+        "Shirt M navy-blue & rust-red plaid button-up flannel, Size 34 dark indigo jeans, sunglasses on head"
+    )
+    val charzOutfit: StateFlow<String> = _charzOutfit.asStateFlow()
+
     private val _explorerDialogue = MutableStateFlow(defaultInitialExplorerDialogue())
     val explorerDialogue: StateFlow<List<ExplorerDialogueLine>> = _explorerDialogue.asStateFlow()
 
@@ -201,9 +237,12 @@ class StudioViewModel(
     private val _explorerPostcardBitmap = MutableStateFlow<Bitmap?>(null)
     val explorerPostcardBitmap: StateFlow<Bitmap?> = _explorerPostcardBitmap.asStateFlow()
 
-    // --- 3C. COMPOSE CHARACTER RENDERING STAGE & HOT SPRINGS CREW STATE ---
+    // --- 3C. COMPOSE CHARACTER RENDERING STAGE, HOT SPRINGS CREW & TASK ASSIGNMENTS ---
     private val _stageCast = MutableStateFlow(HotSpringsTownCast.buildInitialStageCast())
     val stageCast: StateFlow<List<CharacterStageInstance>> = _stageCast.asStateFlow()
+
+    private val _characterAssignments = MutableStateFlow(defaultCharacterAssignments())
+    val characterAssignments: StateFlow<Map<String, CharacterTaskAssignment>> = _characterAssignments.asStateFlow()
 
     private val _djGrooveActive = MutableStateFlow(true)
     val djGrooveActive: StateFlow<Boolean> = _djGrooveActive.asStateFlow()
@@ -259,7 +298,8 @@ class StudioViewModel(
             "Code Workbench" to _codeTaskState,
             "Suno Music" to _sunoTaskState,
             "Sesame Voice" to _sesameTaskState,
-            "Explorers" to _explorerTaskState
+            "Explorers" to _explorerTaskState,
+            "Research Vault" to _researchTaskState
         )
         var wasRunningPreviously = false
         viewModelScope.launch {
@@ -772,7 +812,7 @@ class StudioViewModel(
                     audioSourcePathOrUrl = wavFile.absolutePath,
                     isLocalFile = true
                 )
-                _sunoTracks.update { listOf(item) + it }
+                SunoPlayerController.addTracksToTop(listOf(item))
                 _sunoTaskState.value = TaskUiState.Success("Composed '${comp.trackTitle}' (${comp.recommendedBpm} BPM).")
             } catch (e: CancellationException) {
                 throw e
@@ -793,7 +833,7 @@ class StudioViewModel(
             audioSourcePathOrUrl = streamUrlOrUri,
             isLocalFile = isLocalUri
         )
-        _sunoTracks.update { listOf(item) + it }
+        SunoPlayerController.addTracksToTop(listOf(item))
         _stageCast.update { cast ->
             HotSpringsTownCast.applyActivityMood(
                 currentCast = cast,
@@ -801,6 +841,59 @@ class StudioViewModel(
                 zeusMood = CharacterMood.GROOVING,
                 reason = "Loaded '${item.title}' into Suno player"
             )
+        }
+    }
+
+    fun addBatchSunoLinks(context: Context, batchLinksInput: String, customTitlePrefix: String = "", autoShufflePlay: Boolean = false) {
+        val parsedList = SunoLinkParser.parseBatchInput(batchLinksInput, customTitlePrefix)
+        if (parsedList.isEmpty()) {
+            _sunoTaskState.value = TaskUiState.Error("Paste one or more valid Suno song links (suno.com/song/...) or audio URLs.")
+            return
+        }
+        viewModelScope.launch {
+            _sunoTaskState.value = TaskUiState.Running("Resolving ${parsedList.size} Suno link(s) for porch jam session...")
+            try {
+                val enriched = parsedList.map { parsed -> SunoLinkParser.enrichSunoLinkOnline(parsed) }
+                val backdropUri = SunoPlayerController.galleryBackdropUris.value.firstOrNull().orEmpty()
+                val newTracks = enriched.map { link ->
+                    SunoTrackItem(
+                        id = UUID.randomUUID().toString(),
+                        title = link.defaultTitle,
+                        styleTags = if (link.sunoSongId != null) "Suno Song • Shuffle & Background Ready" else "Direct Audio Stream",
+                        bpm = 96,
+                        lyricsOrNotes = "Source: ${link.originalInput}",
+                        audioSourcePathOrUrl = link.resolvedStreamUrl,
+                        isLocalFile = link.resolvedStreamUrl.startsWith("content://") || link.resolvedStreamUrl.startsWith("/"),
+                        visualUri = backdropUri
+                    )
+                }
+                SunoPlayerController.addTracksToTop(newTracks)
+                // Invite Charz & DJ Shortleaf into GROOVING jammin' mood!
+                _stageCast.update { cast ->
+                    val withCharz = HotSpringsTownCast.applySingleCharacterMood(
+                        currentCast = cast,
+                        characterId = HotSpringsTownCast.charz.id,
+                        mood = CharacterMood.GROOVING,
+                        reason = "Added ${newTracks.size} Suno track(s) to jam queue",
+                        speechBubble = "Dropped my wrench—${newTracks.size} Suno tracks queued for our jammin' session!",
+                        targetLabel = "Suno Shuffle Jam"
+                    )
+                    HotSpringsTownCast.applyActivityMood(
+                        currentCast = withCharz,
+                        rainMood = CharacterMood.GROOVING,
+                        zeusMood = CharacterMood.GROOVING,
+                        reason = "Added ${newTracks.size} Suno link(s) to queue"
+                    )
+                }
+                if (autoShufflePlay) {
+                    SunoPlayerController.shufflePlayAll(context)
+                }
+                _sunoTaskState.value = TaskUiState.Success("Added ${newTracks.size} Suno track(s) to queue!")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _sunoTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed adding Suno links.")
+            }
         }
     }
 
@@ -1016,10 +1109,24 @@ class StudioViewModel(
         }
     }
 
-    // --- 6. RAIN CLOUD & ZEUS VIRTUAL EXPLORER ACTIONS ---
+    // --- 6. RAIN CLOUD, ZEUS & CHARZ WARDROBE + SNAPSHOTS ---
     fun updateExplorerWardrobe(newRainOutfit: String, newZeusGear: String) {
         _rainOutfit.value = newRainOutfit
         _zeusGear.value = newZeusGear
+    }
+
+    fun updateCharzOutfit(newCharzOutfit: String) {
+        _charzOutfit.value = newCharzOutfit
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applySingleCharacterMood(
+                currentCast = cast,
+                characterId = HotSpringsTownCast.charz.id,
+                mood = CharacterMood.HAPPY,
+                reason = "Updated Charz fit ($newCharzOutfit)",
+                speechBubble = "Fresh Shirt M & Size 34 jeans ready to roll!",
+                targetLabel = "Porch Wardrobe"
+            )
+        }
     }
 
     fun buildPlatformWorkspaceSnapshot(workspaceKey: String): String = when (workspaceKey) {
@@ -1039,9 +1146,10 @@ class StudioViewModel(
         }
         "WORKSPACE_MEDIALAB" -> {
             val nbCount = (notebooks.value as? DataState.Success)?.data?.size ?: 0
-            val sunoInfo = _sunoTracks.value.firstOrNull()?.let { "Latest Suno track: '${it.title}' (${it.bpm} BPM, ${it.styleTags})" } ?: "Suno Music Player ready"
+            val vaultCount = (researchItems.value as? DataState.Success)?.data?.size ?: 0
+            val sunoInfo = sunoTracks.value.firstOrNull()?.let { "Latest Suno track: '${it.title}' (${it.bpm} BPM, ${it.styleTags})" } ?: "Suno Music Player ready"
             val sesameLast = _sesameTurns.value.lastOrNull()?.message?.take(200).orEmpty()
-            "Media Lab Suite: NanoBanana 2.1 Photo & Short Video Clip Encoder (${_storyboardScenes.value.size} storyboard scenes), Gemini Notebook ($nbCount saved notebooks), Claude Code workbench, $sunoInfo, and Sesame Voice Co-Host ('$sesameLast')."
+            "Media Lab Suite: Research Vault ($vaultCount saved video links & files), NanoBanana 2.1 Photo & Short Video Clip Encoder (${_storyboardScenes.value.size} storyboard scenes), Gemini Notebook ($nbCount saved notebooks), Claude Code workbench, $sunoInfo, and Sesame Voice Co-Host ('$sesameLast')."
         }
         "WORKSPACE_COMMUNITY" -> {
             val digests = (communityDigests.value as? DataState.Success)?.data.orEmpty()
@@ -1332,6 +1440,479 @@ class StudioViewModel(
         }
     }
 
+    // --- 7. RESEARCH VAULT (SAVE VIDEO LINKS & FILES) + YOUTUBE LINKING + CREW COMPILATION ---
+    fun saveItemToResearchVault(
+        existingId: String? = null,
+        title: String,
+        sourceType: String,
+        urlOrUri: String,
+        notesOrTranscript: String,
+        tags: List<String> = emptyList(),
+        onSaved: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _researchTaskState.value = TaskUiState.Running("Saving '$title' to Research Vault...")
+            try {
+                val savedId = repository.saveResearchItem(
+                    existingId = existingId,
+                    title = title,
+                    sourceType = sourceType,
+                    urlOrUri = urlOrUri,
+                    notesOrTranscript = notesOrTranscript,
+                    tags = tags
+                )
+                _researchTaskState.value = TaskUiState.Success("Saved '$title' to Research Vault.")
+                notifyCrewUiAction(
+                    uiLabel = "Saved to Research Vault",
+                    anchorX = 0.50f,
+                    rainQuip = "Pinned '${title.take(26)}' into our Research Vault!",
+                    zeusQuip = "Sniffed & stashed that source for crew compilation!"
+                )
+                onSaved(savedId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed saving research item", e)
+                _researchTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed to save to Research Vault.")
+            }
+        }
+    }
+
+    fun saveYouTubeUrlToVault(
+        rawUrl: String,
+        customNotes: String = "",
+        tags: List<String> = listOf("youtube", "video")
+    ) {
+        if (rawUrl.isBlank()) return
+        viewModelScope.launch {
+            _researchTaskState.value = TaskUiState.Running("Resolving YouTube video metadata & saving to Vault...")
+            try {
+                val resolved = AccountConnectionsManager.fetchYouTubeVideoByUrl(rawUrl.trim()).getOrNull()
+                val finalTitle = resolved?.title ?: rawUrl.trim().take(80)
+                val finalUrl = resolved?.watchUrl ?: rawUrl.trim()
+                val combinedNotes = buildString {
+                    if (resolved != null) {
+                        append("Channel: ${resolved.channelTitle} | YouTube ID: ${resolved.videoId}")
+                        if (resolved.description.isNotBlank()) append("\n${resolved.description}")
+                    }
+                    if (customNotes.isNotBlank()) {
+                        if (isNotEmpty()) append("\n\n")
+                        append(customNotes.trim())
+                    }
+                }
+                val sourceType = if (resolved != null || AccountConnectionsManager.extractYouTubeVideoId(rawUrl) != null) {
+                    "YOUTUBE_VIDEO"
+                } else {
+                    "VIDEO_LINK"
+                }
+                repository.saveResearchItem(
+                    existingId = null,
+                    title = finalTitle,
+                    sourceType = sourceType,
+                    urlOrUri = finalUrl,
+                    notesOrTranscript = combinedNotes,
+                    tags = tags
+                )
+                _researchTaskState.value = TaskUiState.Success("Saved video link '$finalTitle' to Research Vault!")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _researchTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed saving video link.")
+            }
+        }
+    }
+
+    fun savePickedFilesOrVideosToVault(
+        context: Context,
+        uris: List<Uri>,
+        isFromPhotoVideoPicker: Boolean,
+        extraNotes: String = "",
+        tags: List<String> = emptyList()
+    ) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _researchTaskState.value = TaskUiState.Running("Inspecting & saving ${uris.size} file(s)/video(s) to Research Vault...")
+            try {
+                val appCtx = context.applicationContext
+                var savedCount = 0
+                for (uri in uris) {
+                    // Persist read permission when granted by OpenDocument
+                    if (!isFromPhotoVideoPicker) {
+                        try {
+                            appCtx.contentResolver.takePersistableUriPermission(
+                                uri,
+                                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        } catch (_: Exception) {
+                        }
+                    }
+                    val info = VideoFrameExtractor.inspectPickedDocumentOrMediaUri(appCtx, uri)
+                    val detectedType = when {
+                        isFromPhotoVideoPicker || info.mimeType.startsWith("video/") || info.mimeType.startsWith("image/") ->
+                            "GOOGLE_PHOTO_VIDEO"
+                        info.mimeType.startsWith("audio/") -> "SUNO_TRACK"
+                        else -> "FILE_OR_NOTE"
+                    }
+                    val mergedNotes = buildString {
+                        append(info.extractedTextOrSummary)
+                        if (extraNotes.isNotBlank()) {
+                            append("\n\nCreator Notes: ")
+                            append(extraNotes.trim())
+                        }
+                    }
+                    val autoTags = if (tags.isNotEmpty()) tags else buildList {
+                        if (info.mimeType.startsWith("video/")) add("video-file")
+                        else if (info.mimeType.startsWith("image/")) add("visual")
+                        else add("research-file")
+                    }
+                    repository.saveResearchItem(
+                        existingId = null,
+                        title = info.displayName,
+                        sourceType = detectedType,
+                        urlOrUri = uri.toString(),
+                        notesOrTranscript = mergedNotes,
+                        tags = autoTags
+                    )
+                    savedCount++
+                }
+                _researchTaskState.value = TaskUiState.Success("Saved $savedCount file(s)/video(s) into Research Vault!")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed saving picked files to Research Vault", e)
+                _researchTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed saving files to Research Vault.")
+            }
+        }
+    }
+
+    fun deleteResearchVaultItem(itemId: String) {
+        viewModelScope.launch {
+            try {
+                repository.deleteResearchItem(itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _researchTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Could not delete item.")
+            }
+        }
+    }
+
+    fun compileResearchWithCharacters(
+        context: Context,
+        compilationTitle: String,
+        selectedItemIds: Set<String>,
+        participatingCharacterIds: List<String>,
+        customAngle: String = ""
+    ) {
+        val allVault = (researchItems.value as? DataState.Success)?.data.orEmpty()
+        val chosenItems = if (selectedItemIds.isNotEmpty()) {
+            allVault.filter { it.id in selectedItemIds }
+        } else {
+            allVault.take(6)
+        }
+        if (chosenItems.isEmpty()) {
+            _researchTaskState.value = TaskUiState.Error("Save or select at least one video link or file in your Research Vault first.")
+            return
+        }
+        val crewProfiles = participatingCharacterIds
+            .map { HotSpringsTownCast.findProfile(it) }
+            .distinctBy { it.id }
+            .ifEmpty {
+                listOf(HotSpringsTownCast.rainCloud, HotSpringsTownCast.zeus, HotSpringsTownCast.charz)
+            }
+
+        viewModelScope.launch {
+            val crewNames = crewProfiles.joinToString { it.displayName }
+            _researchTaskState.value = TaskUiState.Running("$crewNames compiling ${chosenItems.size} saved video links & files...")
+            crewProfiles.forEach { prof ->
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applySingleCharacterMood(
+                        currentCast = cast,
+                        characterId = prof.id,
+                        mood = CharacterMood.THINKING,
+                        reason = "Compiling ${chosenItems.size} saved research links & files",
+                        speechBubble = "Reviewing ${chosenItems.size} saved sources...",
+                        targetLabel = "Research Compilation"
+                    )
+                }
+            }
+            try {
+                // Extract keyframes from the first saved local/Google Photos video if available!
+                val sampleKeyframes = mutableListOf<Bitmap>()
+                val firstVideoItem = chosenItems.firstOrNull {
+                    it.urlOrUri.startsWith("content://") &&
+                        (it.sourceType == "GOOGLE_PHOTO_VIDEO" || it.notesOrTranscript.contains("Video File", ignoreCase = true))
+                }
+                if (firstVideoItem != null) {
+                    try {
+                        val extracted = VideoFrameExtractor.extractVideoKeyframes(
+                            context.applicationContext,
+                            Uri.parse(firstVideoItem.urlOrUri)
+                        )
+                        sampleKeyframes.addAll(extracted.keyframes.take(3))
+                    } catch (_: Exception) {
+                    }
+                }
+
+                val compiled = aiService.compileCrewResearchFromVault(
+                    compilationTitle = compilationTitle.ifBlank { "Crew Research Compilation (${chosenItems.size} Sources)" },
+                    savedItems = chosenItems,
+                    participatingCharacters = crewProfiles,
+                    customAngle = customAngle,
+                    keyframes = sampleKeyframes
+                )
+                _latestCrewCompilation.value = compiled
+                if (compiled.crewDialogue.isNotEmpty()) {
+                    _explorerDialogue.value = compiled.crewDialogue
+                }
+                // Update each participating character's live stage bubble & celebratory mood
+                _stageCast.update { current ->
+                    var updated = current
+                    crewProfiles.forEach { prof ->
+                        val line = compiled.crewDialogue.lastOrNull { it.characterId == prof.id }
+                        updated = HotSpringsTownCast.applySingleCharacterMood(
+                            currentCast = updated,
+                            characterId = prof.id,
+                            mood = if (prof.id == HotSpringsTownCast.zeus.id) CharacterMood.EXCITED else CharacterMood.HAPPY,
+                            reason = "Compiled ${chosenItems.size} Research Vault items",
+                            speechBubble = line?.text ?: "Compiled ${chosenItems.size} research sources!",
+                            targetLabel = compiled.title
+                        )
+                    }
+                    updated
+                }
+                _researchTaskState.value = TaskUiState.Success("Compiled ${chosenItems.size} saved links & files with $crewNames!")
+            } catch (e: TimeoutCancellationException) {
+                _researchTaskState.value = TaskUiState.Error("Research compilation timed out after 60s.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Crew research compilation failed", e)
+                _researchTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Research compilation failed.")
+            }
+        }
+    }
+
+    fun saveCrewCompilationToNotebook() {
+        val comp = _latestCrewCompilation.value ?: return
+        viewModelScope.launch {
+            _researchTaskState.value = TaskUiState.Running("Saving compiled crew research to Gemini Notebook...")
+            try {
+                val formattedGuide = buildString {
+                    appendLine("EXECUTIVE SYNTHESIS (${comp.sourceCount} Saved Video Links & Files)")
+                    appendLine(comp.executiveSynthesis)
+                    appendLine()
+                    appendLine("CROSS-SOURCE CONNECTIONS")
+                    comp.crossSourceConnections.forEach { appendLine("• $it") }
+                    appendLine()
+                    appendLine("ACTIONABLE NEXT STEPS")
+                    comp.actionableNextSteps.forEach { appendLine("• $it") }
+                }
+                val dialogueScript = comp.crewDialogue.joinToString("\n\n") { "${it.speaker}: ${it.text}" }
+                repository.saveNotebookEntry(
+                    existingId = null,
+                    title = comp.title,
+                    sourcesText = "Compiled from ${comp.sourceCount} saved Research Vault video links & files.",
+                    studyGuide = formattedGuide,
+                    audioOverviewScript = dialogueScript
+                )
+                _researchTaskState.value = TaskUiState.Success("Saved '${comp.title}' into Gemini Notebooks!")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _researchTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed saving notebook.")
+            }
+        }
+    }
+
+    fun refreshLinkedYouTubeVideos(context: Context, overrideAccessToken: String? = null) {
+        AccountConnectionsManager.ensureInitialized(context)
+        val token = overrideAccessToken ?: AccountConnectionsManager.state.value.youtubeAccessToken
+        if (token.isBlank()) {
+            _youtubeFetchState.value = TaskUiState.Error("Link your YouTube account in Connected Accounts first, or paste any YouTube URL.")
+            return
+        }
+        viewModelScope.launch {
+            _youtubeFetchState.value = TaskUiState.Running("Loading videos from your linked YouTube account...")
+            val outcome = AccountConnectionsManager.fetchMyYouTubeAccountVideos(token)
+            outcome.fold(
+                onSuccess = { (channelTitle, videos) ->
+                    AccountConnectionsManager.saveYouTubeConnection(context, token, channelTitle)
+                    _youtubeVideos.value = videos
+                    _youtubeFetchState.value = TaskUiState.Success("Loaded ${videos.size} video(s) from '$channelTitle'.")
+                },
+                onFailure = { err ->
+                    _youtubeFetchState.value = TaskUiState.Error(err.localizedMessage ?: "Could not load YouTube videos.")
+                }
+            )
+        }
+    }
+
+    fun resolveSingleYouTubeUrl(rawUrl: String, onResolved: (YouTubeVideoItem) -> Unit) {
+        viewModelScope.launch {
+            _youtubeFetchState.value = TaskUiState.Running("Fetching YouTube video info...")
+            AccountConnectionsManager.fetchYouTubeVideoByUrl(rawUrl).fold(
+                onSuccess = { video ->
+                    _youtubeVideos.update { existing ->
+                        listOf(video) + existing.filterNot { it.videoId == video.videoId }
+                    }
+                    _youtubeFetchState.value = TaskUiState.Success("Loaded '${video.title}'.")
+                    onResolved(video)
+                },
+                onFailure = { err ->
+                    _youtubeFetchState.value = TaskUiState.Error(err.localizedMessage ?: "Invalid YouTube URL.")
+                }
+            )
+        }
+    }
+
+    // --- 8. INDIVIDUAL CHARACTER TASK & VIDEO/CONTENT ASSIGNMENTS ---
+    fun assignTaskToCharacter(
+        characterId: String,
+        taskType: CharacterTaskType,
+        contentTitle: String,
+        contentSourceType: String,
+        contentUrlOrUri: String,
+        contentNotes: String,
+        attachedVaultItemIds: List<String> = emptyList()
+    ) {
+        val profile = HotSpringsTownCast.findProfile(characterId)
+        val assignment = CharacterTaskAssignment(
+            id = "task_${profile.id}_${System.currentTimeMillis()}",
+            characterId = profile.id,
+            taskType = taskType,
+            contentTitle = contentTitle.ifBlank { "Studio Resource" },
+            contentSourceType = contentSourceType,
+            contentUrlOrUri = contentUrlOrUri,
+            contentNotes = contentNotes,
+            attachedVaultItemIds = attachedVaultItemIds
+        )
+        _characterAssignments.update { it + (profile.id to assignment) }
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applySingleCharacterMood(
+                currentCast = cast,
+                characterId = profile.id,
+                mood = CharacterMood.CURIOUS,
+                reason = "Assigned ${taskType.shortBadge}: '${assignment.contentTitle.take(28)}'",
+                speechBubble = "Got my assignment: ${assignment.contentTitle.take(30)}!",
+                targetLabel = assignment.contentTitle
+            )
+        }
+    }
+
+    fun runSingleCharacterAssignment(
+        context: Context,
+        characterId: String,
+        explicitKeyframes: List<Bitmap> = emptyList()
+    ) {
+        val profile = HotSpringsTownCast.findProfile(characterId)
+        val currentAssignment = _characterAssignments.value[profile.id] ?: return
+        val vaultList = (researchItems.value as? DataState.Success)?.data.orEmpty()
+        val attachedVaultItems = vaultList.filter { it.id in currentAssignment.attachedVaultItemIds }
+
+        _characterAssignments.update { map ->
+            map + (profile.id to currentAssignment.copy(isRunning = true, errorMessage = null))
+        }
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applySingleCharacterMood(
+                currentCast = cast,
+                characterId = profile.id,
+                mood = CharacterMood.THINKING,
+                reason = "${profile.displayName} working on ${currentAssignment.taskType.shortBadge}",
+                speechBubble = "Digging into '${currentAssignment.contentTitle.take(26)}'...",
+                targetLabel = currentAssignment.contentTitle
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val frames = if (explicitKeyframes.isNotEmpty()) {
+                    explicitKeyframes
+                } else if (currentAssignment.contentUrlOrUri.startsWith("content://") &&
+                    currentAssignment.contentSourceType in setOf("GOOGLE_PHOTO_VIDEO", "VIDEO_FILE")
+                ) {
+                    try {
+                        VideoFrameExtractor.extractVideoKeyframes(
+                            context.applicationContext,
+                            Uri.parse(currentAssignment.contentUrlOrUri)
+                        ).keyframes
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+
+                val (gesture, bubble, detailed) = aiService.runCharacterTaskAssignment(
+                    character = profile,
+                    assignment = currentAssignment,
+                    attachedVaultSources = attachedVaultItems,
+                    keyframes = frames
+                )
+                _characterAssignments.update { map ->
+                    map + (profile.id to currentAssignment.copy(
+                        isRunning = false,
+                        resultSummary = detailed,
+                        gestureHeadline = gesture,
+                        errorMessage = null
+                    ))
+                }
+                val finishMood = when {
+                    currentAssignment.taskType == CharacterTaskType.JAM_SESSION_CURATOR -> CharacterMood.GROOVING
+                    profile.id == HotSpringsTownCast.zeus.id -> CharacterMood.EXCITED
+                    else -> CharacterMood.HAPPY
+                }
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applySingleCharacterMood(
+                        currentCast = cast,
+                        characterId = profile.id,
+                        mood = finishMood,
+                        reason = "Finished ${currentAssignment.taskType.shortBadge}",
+                        speechBubble = bubble,
+                        targetLabel = currentAssignment.contentTitle
+                    )
+                }
+                // Also post a live turn into the Porch commentary feed so the whole room sees their finding!
+                val line = ExplorerDialogueLine(
+                    id = "assign_${System.currentTimeMillis()}_${profile.id}",
+                    speaker = profile.displayName,
+                    isZeus = profile.id == HotSpringsTownCast.zeus.id,
+                    gestureCue = gesture,
+                    text = detailed.take(360),
+                    characterId = profile.id,
+                    roleBadge = "${profile.shortBadge} • ${currentAssignment.taskType.shortBadge}"
+                )
+                _explorerDialogue.update { (it + line).takeLast(14) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Character task failed for ${profile.displayName}", e)
+                _characterAssignments.update { map ->
+                    map + (profile.id to currentAssignment.copy(
+                        isRunning = false,
+                        errorMessage = e.localizedMessage ?: "Task failed."
+                    ))
+                }
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applySingleCharacterMood(
+                        currentCast = cast,
+                        characterId = profile.id,
+                        mood = CharacterMood.ALERT,
+                        reason = "Hit a snag on ${currentAssignment.contentTitle}",
+                        speechBubble = "Hold up—hit a snag on my task!",
+                        targetLabel = currentAssignment.contentTitle
+                    )
+                }
+            }
+        }
+    }
+
+    fun runAllCharacterAssignments(context: Context) {
+        _characterAssignments.value.keys.forEach { charId ->
+            runSingleCharacterAssignment(context, charId)
+        }
+    }
+
     private fun <T> Flow<T>.toDataStateFlow(fallbackError: String): StateFlow<DataState<T>> =
         this.map<T, DataState<T>> { DataState.Success(it) }
             .catch { error ->
@@ -1510,12 +2091,51 @@ class StudioViewModel(
             ),
             ExplorerDialogueLine(
                 id = "init_4",
+                speaker = "Charz",
+                isZeus = false,
+                gestureCue = "flashes peace sign in Shirt-M plaid flannel & sets 9/16\" wrench on porch rail",
+                text = "New learner here—save your video links and files to the Research Vault or toss each of us our own video task, and let's jam without any political noise!",
+                characterId = "charz_learner",
+                roleBadge = "Learner • Shirt M"
+            ),
+            ExplorerDialogueLine(
+                id = "init_5",
                 speaker = "Maeve",
                 isZeus = false,
                 gestureCue = "lifts steaming Bathhouse Row sassafras tea mason jar",
-                text = "And if a big ol' website tries giving you content overload, me and Ranger Boone'll help distill it nice and clear.",
+                text = "And when your Research Vault fills up with video links and files, we'll compile everything into one calm, crystal-clear brief together.",
                 characterId = "maeve_herbalist",
                 roleBadge = "Herbalist"
+            )
+        )
+
+        private fun defaultCharacterAssignments(): Map<String, CharacterTaskAssignment> = mapOf(
+            "rain_cloud" to CharacterTaskAssignment(
+                id = "default_rain",
+                characterId = "rain_cloud",
+                taskType = CharacterTaskType.COMPILE_RESEARCH_SOURCES,
+                contentTitle = "Multi-Agent Creator Stack & Saved Research Links",
+                contentSourceType = "RESEARCH_VAULT",
+                contentUrlOrUri = "https://developer.android.com/ai",
+                contentNotes = "Synthesize saved video links and studio files into a cohesive narrative workflow."
+            ),
+            "zeus" to CharacterTaskAssignment(
+                id = "default_zeus",
+                characterId = "zeus",
+                taskType = CharacterTaskType.SCOUT_TRENDS_AND_HOOKS,
+                contentTitle = "High-Retention Off-Screen Video Hooks",
+                contentSourceType = "YOUTUBE_VIDEO",
+                contentUrlOrUri = "https://www.youtube.com/watch?v=aircAruvnKk",
+                contentNotes = "Sniff out the sharpest 15-second audience hook and visual curiosity cues."
+            ),
+            "charz_learner" to CharacterTaskAssignment(
+                id = "default_charz",
+                characterId = "charz_learner",
+                taskType = CharacterTaskType.MECHANICS_AND_FREEDOM_CHECK,
+                contentTitle = "Independent Creator Tools, Self-Reliance & Open Workflows",
+                contentSourceType = "YOUTUBE_VIDEO",
+                contentUrlOrUri = "https://www.youtube.com/watch?v=zjkBMFhNj_g",
+                contentNotes = "Break down how new learners can own their tools, skip partisan politics, protect creator freedom/rights, and still have time for a porch jammin' session."
             )
         )
     }

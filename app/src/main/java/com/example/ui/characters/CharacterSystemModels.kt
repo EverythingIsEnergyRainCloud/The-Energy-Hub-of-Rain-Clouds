@@ -11,7 +11,8 @@ enum class CharacterRigArchetype {
     FOREST_HERBALIST,
     PINE_RANGER,
     PORCH_SONGWRITER,
-    QUARTZ_TINKERER
+    QUARTZ_TINKERER,
+    MECHANIC_OUTDOORSMAN
 }
 
 enum class CharacterPose {
@@ -288,8 +289,32 @@ object HotSpringsTownCast {
         )
     )
 
+    val charz = VirtualCharacterProfile(
+        id = "charz_learner",
+        displayName = "Charz",
+        shortBadge = "Learner • Shirt M",
+        hometownRole = "Backroad Mechanic, Outdoorsman & New AI Learner",
+        communityContext = "Hands-on vehicle builder and Ouachita hunter who tunes out partisan politics, stands firm for personal freedom and individual rights, hangs out with Zeus, and always joins the crew for a good jammin' session.",
+        physicalSpecSummary = "Shirt M (navy & rust-red plaid flannel / burnt-orange sweatshirt) • Pants 34 (dark indigo jeans) • Wavy dark hair & sunglasses on head • Full scruffy beard & mustache",
+        aiPersonaBio = "Charz, a friendly, straight-shooting Hot Springs newcomer and new learner exploring AI tools (Medium shirt, Size 34 dark indigo jeans, navy-blue & rust-red plaid button-up flannel shirt, wavy dark-brown hair thinning slightly on the crown with dark sunglasses resting on top of his head, thick eyebrows, prominent mustache and full scruffy dark-brown beard, flashing an easygoing peace sign). Often found working on vehicles or out hunting in the Ouachita woods, best buddies with Zeus, dislikes partisan politics, cares deeply about personal freedom and individual rights, and happily drops his 9/16\" wrench to join any good music jammin' session.",
+        archetype = CharacterRigArchetype.MECHANIC_OUTDOORSMAN,
+        primaryAccentArgb = 0xFFFFCA28,
+        garmentColorArgb = 0xFF23395B,
+        portraitDrawableRes = R.drawable.img_charz_avatar_1794407140789,
+        decorAssetRes = R.drawable.ic_decor_charz_wrench,
+        ttsPitch = 0.85f,
+        ttsRate = 0.97f,
+        isCoreExplorer = false,
+        quickTapQuips = listOf(
+            "Still learnin' these AI rigs—kinda like tuning an engine, keep it real and respect folks' freedom!",
+            "Leave partisan politics out of it; give me open woods, solid rights, Size-34 shop jeans, and a porch jam!",
+            "Heard Suno & DJ Shortleaf kick in—dropped my 9/16\" wrench to join this jammin' session with Zeus!"
+        )
+    )
+
     val communityPool: List<VirtualCharacterProfile> = listOf(
         djShortleaf,
+        charz,
         maeveHolloway,
         booneWhitaker,
         joleneCarver,
@@ -303,6 +328,7 @@ object HotSpringsTownCast {
         return when {
             norm.contains("zeus") -> zeus
             norm.contains("rain") -> rainCloud
+            norm.contains("charz") || norm.contains("mechanic") -> charz
             norm.contains("dj") || norm.contains("shortleaf") || norm.contains("spin") -> djShortleaf
             norm.contains("maeve") || norm.contains("herbal") -> maeveHolloway
             norm.contains("boone") || norm.contains("ranger") -> booneWhitaker
@@ -344,8 +370,18 @@ object HotSpringsTownCast {
             activeGestureCue = "cues warm Ouachita vinyl groove"
         ),
         CharacterStageInstance(
+            profile = charz,
+            xFraction = 0.62f,
+            facingRight = false,
+            pose = CharacterPose.GROOVING_TO_DJ,
+            mood = CharacterMood.GROOVING,
+            moodReason = "Learning the ropes & joining the porch jammin' session",
+            activeSpeechBubble = "Wrench down—here to learn & jam with the crew!",
+            activeGestureCue = "taps 9/16\" wrench to the porch rhythm"
+        ),
+        CharacterStageInstance(
             profile = maeveHolloway,
-            xFraction = 0.63f,
+            xFraction = 0.72f,
             facingRight = false,
             pose = CharacterPose.IDLE_BREATHE,
             mood = CharacterMood.HAPPY,
@@ -481,11 +517,66 @@ object HotSpringsTownCast {
                 }
                 else -> {
                     if (rainMood == CharacterMood.GROOVING) {
-                        member.copy(mood = CharacterMood.GROOVING, moodReason = reason)
+                        val jamBubble = if (member.profile.id == charz.id) {
+                            "Wrench down—count me in for this jammin' session!"
+                        } else {
+                            member.activeSpeechBubble
+                        }
+                        member.copy(
+                            mood = CharacterMood.GROOVING,
+                            pose = CharacterPose.GROOVING_TO_DJ,
+                            moodReason = reason,
+                            activeSpeechBubble = jamBubble
+                        )
                     } else {
                         member
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Updates a specific character's stage mood, pose, target label, and speech bubble when working on an individual task/video.
+     * Ensures the character steps onto the stage if they weren't already present!
+     */
+    fun applySingleCharacterMood(
+        currentCast: List<CharacterStageInstance>,
+        characterId: String,
+        mood: CharacterMood,
+        reason: String,
+        speechBubble: String,
+        targetLabel: String
+    ): List<CharacterStageInstance> {
+        val profile = findProfile(characterId)
+        val pose = when (mood) {
+            CharacterMood.THINKING -> CharacterPose.IDLE_BREATHE
+            CharacterMood.GROOVING -> CharacterPose.GROOVING_TO_DJ
+            CharacterMood.HAPPY, CharacterMood.EXCITED -> CharacterPose.WAVING_OR_PAW_TAP
+            CharacterMood.CURIOUS, CharacterMood.ALERT -> CharacterPose.POINTING_AT_UI
+        }
+        val exists = currentCast.any { it.profile.id == profile.id }
+        val baseList = if (exists) {
+            currentCast
+        } else {
+            val nextX = (0.54f + (currentCast.size % 3) * 0.11f).coerceIn(0.14f, 0.88f)
+            currentCast + CharacterStageInstance(
+                profile = profile,
+                xFraction = nextX,
+                facingRight = nextX < 0.5f
+            )
+        }
+        return baseList.map { member ->
+            if (member.profile.id == profile.id) {
+                member.copy(
+                    mood = mood,
+                    moodReason = reason,
+                    pose = pose,
+                    activeSpeechBubble = speechBubble,
+                    targetUiLabel = targetLabel
+                )
+            } else {
+                member
             }
         }
     }

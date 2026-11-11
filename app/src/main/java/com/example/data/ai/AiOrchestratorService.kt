@@ -3,10 +3,14 @@ package com.example.data.ai
 import android.graphics.Bitmap
 import android.util.Log
 import com.example.BuildConfig
+import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.model.AiServiceType
+import com.example.data.model.CharacterTaskAssignment
 import com.example.data.model.ContentDigest
+import com.example.data.model.CrewResearchCompilationResult
 import com.example.data.model.ExplorerDialogueLine
 import com.example.data.model.NodeRunStatus
+import com.example.data.model.ResearchItem
 import com.example.data.model.VideoStoryboardScene
 import com.example.data.model.WorkflowEdgeData
 import com.example.data.model.WorkflowNodeData
@@ -168,6 +172,7 @@ class AiOrchestratorService {
                         "Rain Cloud",
                         "Zeus",
                         "DJ Shortleaf",
+                        "Charz",
                         "Maeve",
                         "Ranger Boone",
                         "Jolene \"Jo\"",
@@ -193,6 +198,60 @@ class AiOrchestratorService {
         )
     }
 
+    private val characterTaskJsonModel: GenerativeModel by lazy {
+        val schema = Schema.obj(
+            properties = mapOf(
+                "gestureHeadline" to Schema.string("Short expressive in-character action cue under 65 chars (e.g. 'leans over truck fender & circles 3 key video moments')"),
+                "spokenBubble" to Schema.string("1 punchy spoken sentence under 95 chars for the character's live stage speech bubble"),
+                "detailedAnalysis" to Schema.string("Thorough in-character analysis (140-260 words, plain text without markdown asterisks) addressing the assigned task, video/files, and key takeaways")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
+    private val researchCompilationJsonModel: GenerativeModel by lazy {
+        val turnSchema = Schema.obj(
+            properties = mapOf(
+                "speaker" to Schema.enumeration(
+                    listOf(
+                        "Rain Cloud",
+                        "Zeus",
+                        "DJ Shortleaf",
+                        "Charz",
+                        "Maeve",
+                        "Ranger Boone",
+                        "Jolene \"Jo\"",
+                        "Silas"
+                    ),
+                    "Character contributing this research observation"
+                ),
+                "gestureCue" to Schema.string("Short expressive action referencing the saved video links or files under 65 chars"),
+                "text" to Schema.string("Concrete spoken research insight connecting the saved sources (1-3 sentences, no markdown)")
+            )
+        )
+        val schema = Schema.obj(
+            properties = mapOf(
+                "executiveSynthesis" to Schema.string("Cohesive 4-6 sentence executive synthesis compiling all selected saved video links and files"),
+                "crossSourceConnections" to Schema.array(Schema.string(), "3 to 5 specific connections, patterns, or contrasts across the saved video links and files"),
+                "actionableNextSteps" to Schema.array(Schema.string(), "3 to 5 concrete creator production or research next steps"),
+                "crewDialogue" to Schema.array(turnSchema, "4 to 6 lively collaborative turns where the selected characters discuss and compile the saved sources")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
     private fun resolveTextModel(modelName: String): GenerativeModel = when {
         modelName.contains("lite", ignoreCase = true) -> flashLiteModel
         modelName.contains("argon", ignoreCase = true) -> argonModel
@@ -200,8 +259,7 @@ class AiOrchestratorService {
     }
 
     fun isAnthropicConfigured(): Boolean {
-        val key = BuildConfig.ANTHROPIC_API_KEY
-        return key.isNotBlank() && key != "YOUR_ANTHROPIC_API_KEY"
+        return AccountConnectionsManager.getActiveAnthropicKey().isNotBlank()
     }
 
     // 1. Long Video Content Overload Agent (Multimodal Keyframes + Transcript/Context)
@@ -637,12 +695,144 @@ class AiOrchestratorService {
         return generateNanoBananaImage(visualPrompt, null)
     }
 
+    // 11. Individual Character Task & Video/Content Assignment Runner
+    suspend fun runCharacterTaskAssignment(
+        character: VirtualCharacterProfile,
+        assignment: CharacterTaskAssignment,
+        attachedVaultSources: List<ResearchItem> = emptyList(),
+        keyframes: List<Bitmap> = emptyList()
+    ): Triple<String, String, String> {
+        val vaultContext = if (attachedVaultSources.isEmpty()) {
+            ""
+        } else {
+            "\nSaved Research Vault Video Links & Files Attached for ${character.displayName}:\n" +
+                attachedVaultSources.mapIndexed { idx, item ->
+                    "[Source ${idx + 1}: ${item.title} (${item.sourceType}) — ${item.urlOrUri}]\n${item.notesOrTranscript.take(1500)}"
+                }.joinToString("\n\n")
+        }
+
+        val response = withTimeout(60_000L) {
+            characterTaskJsonModel.generateContent(
+                content {
+                    keyframes.take(4).forEach { bmp -> image(bmp) }
+                    text(
+                        """
+                        You are roleplaying as ${character.displayName} (${character.hometownRole}) from FlowStack's Hot Springs, Arkansas forest-porch crew!
+                        Character Persona & Voice: ${character.aiPersonaBio}
+                        Physical & Style Context: ${character.physicalSpecSummary}
+
+                        You have been given your own dedicated studio assignment:
+                        - Assigned Task: ${assignment.taskType.displayLabel}
+                        - Task Goal: ${assignment.taskType.promptDirective}
+                        - Assigned Video / Resource Title: ${assignment.contentTitle} (${assignment.contentSourceType})
+                        - Link / URI: ${assignment.contentUrlOrUri}
+                        - Video Notes / Transcript / Context:
+                        ${assignment.contentNotes.take(3500)}
+                        $vaultContext
+
+                        Stay authentic to ${character.displayName}'s personality and expertise while delivering genuinely useful, concrete analysis of this specific video/content!
+                        Return JSON with gestureHeadline, spokenBubble, and detailedAnalysis (plain text, zero markdown asterisks).
+                        """.trimIndent()
+                    )
+                }
+            )
+        }
+        val raw = response.text ?: throw IllegalStateException("${character.displayName} returned an empty response.")
+        val json = JSONObject(raw)
+        val gesture = json.optString("gestureHeadline", "inspects '${assignment.contentTitle}' closely")
+        val bubble = json.optString("spokenBubble", "Finished analyzing '${assignment.contentTitle.take(28)}'!")
+        val analysis = json.optString("detailedAnalysis").trim()
+        if (analysis.isBlank()) {
+            throw IllegalStateException("${character.displayName} could not complete analysis.")
+        }
+        return Triple(gesture, bubble, analysis)
+    }
+
+    // 12. Multi-Character Research Compilation from Saved Video Links & Files
+    suspend fun compileCrewResearchFromVault(
+        compilationTitle: String,
+        savedItems: List<ResearchItem>,
+        participatingCharacters: List<VirtualCharacterProfile>,
+        customAngle: String = "",
+        keyframes: List<Bitmap> = emptyList()
+    ): CrewResearchCompilationResult {
+        require(savedItems.isNotEmpty()) { "Select at least one saved video link or file to compile." }
+        val activeCrew = participatingCharacters.ifEmpty {
+            listOf(HotSpringsTownCast.rainCloud, HotSpringsTownCast.zeus, HotSpringsTownCast.charz)
+        }
+        val allowedNames = activeCrew.joinToString(", ") { it.displayName }
+        val crewBios = activeCrew.joinToString("\n") { "- ${it.displayName} (${it.hometownRole}): ${it.aiPersonaBio}" }
+        val formattedSources = savedItems.mapIndexed { idx, item ->
+            """
+            Source #${idx + 1}: "${item.title}"
+            Type: ${item.sourceType}
+            Saved Link / File URI: ${item.urlOrUri}
+            Tags: ${item.tags.joinToString(", ").ifBlank { "research" }}
+            Extracted File / Video Notes & Transcript:
+            ${item.notesOrTranscript.ifBlank { "Saved link/file reference: ${item.title} (${item.urlOrUri})" }.take(2000)}
+            """.trimIndent()
+        }.joinToString("\n\n---\n\n")
+
+        val response = withTimeout(60_000L) {
+            researchCompilationJsonModel.generateContent(
+                content {
+                    keyframes.take(3).forEach { bmp -> image(bmp) }
+                    text(
+                        """
+                        Compile a comprehensive, source-grounded Research Brief from these ${savedItems.size} saved video links and files in FlowStack's Research Vault, led by the following characters:
+                        Participating Crew (ONLY use these speakers in crewDialogue: [$allowedNames]):
+                        $crewBios
+
+                        Compilation Topic: $compilationTitle
+                        ${if (customAngle.isNotBlank()) "Creator Focus / Angle: $customAngle\n" else ""}
+                        SAVED VIDEO LINKS & FILES TO COMPILE:
+                        $formattedSources
+
+                        1. Write a clear executiveSynthesis weaving together insights from the saved video links and files.
+                        2. Extract 3-5 crossSourceConnections showing how the videos/files reinforce or contrast with each other.
+                        3. List 3-5 actionableNextSteps for the creator's next video, script, or workflow.
+                        4. Write 4-6 lively crewDialogue turns where [$allowedNames] actively cite and build on specific saved video links and files together (no markdown asterisks).
+                        """.trimIndent()
+                    )
+                }
+            )
+        }
+
+        val raw = response.text ?: throw IllegalStateException("Research compilation returned empty JSON.")
+        val json = JSONObject(raw)
+        val dialogueArr = json.optJSONArray("crewDialogue") ?: JSONArray()
+        val parsedDialogue = (0 until dialogueArr.length()).mapNotNull { idx ->
+            val obj = dialogueArr.optJSONObject(idx) ?: return@mapNotNull null
+            val rawSpeaker = obj.optString("speaker", activeCrew[idx % activeCrew.size].displayName)
+            val profile = HotSpringsTownCast.findProfile(rawSpeaker)
+            val txt = obj.optString("text").trim()
+            if (txt.isBlank()) null else ExplorerDialogueLine(
+                id = "comp_${System.currentTimeMillis()}_$idx",
+                speaker = profile.displayName,
+                isZeus = profile.id == HotSpringsTownCast.zeus.id,
+                gestureCue = obj.optString("gestureCue", "points at saved research source"),
+                text = txt,
+                characterId = profile.id,
+                roleBadge = profile.shortBadge
+            )
+        }
+
+        return CrewResearchCompilationResult(
+            title = compilationTitle.ifBlank { "Crew Research Compilation (${savedItems.size} Sources)" },
+            executiveSynthesis = json.optString("executiveSynthesis"),
+            crossSourceConnections = json.optJSONArray("crossSourceConnections").toStringList(),
+            actionableNextSteps = json.optJSONArray("actionableNextSteps").toStringList(),
+            crewDialogue = parsedDialogue,
+            sourceCount = savedItems.size
+        )
+    }
+
     private suspend fun callAnthropicMessagesApi(systemPrompt: String, userPrompt: String): String =
         withContext(Dispatchers.IO) {
             withTimeout(60_000L) {
-                val apiKey = BuildConfig.ANTHROPIC_API_KEY
-                if (apiKey.isBlank() || apiKey == "YOUR_ANTHROPIC_API_KEY") {
-                    throw IllegalStateException("ANTHROPIC_API_KEY is not configured. Add it in the Secrets panel in AI Studio.")
+                val apiKey = AccountConnectionsManager.getActiveAnthropicKey()
+                if (apiKey.isBlank()) {
+                    throw IllegalStateException("Claude account is not connected yet. Connect your Claude API key in Connected Accounts or AI Studio Secrets.")
                 }
                 val url = URL("https://api.anthropic.com/v1/messages")
                 val conn = (url.openConnection() as HttpURLConnection).apply {

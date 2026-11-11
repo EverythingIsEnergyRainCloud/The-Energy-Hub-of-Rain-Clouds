@@ -516,6 +516,23 @@ fun ComposeCharacterSprite(
                             .size(propSize)
                     )
                 }
+                CharacterRigArchetype.MECHANIC_OUTDOORSMAN -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_decor_charz_wrench),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset(x = 2.dp, y = 4.dp)
+                            .size(propSize)
+                            .graphicsLayer {
+                                rotationZ = if (djGrooveActive || mood == CharacterMood.GROOVING) {
+                                    sin(cycle * 2f) * 22f
+                                } else {
+                                    -12f
+                                }
+                            }
+                    )
+                }
                 else -> Unit
             }
         }
@@ -779,6 +796,57 @@ fun CharacterAvatarMedallion(
                             cap = StrokeCap.Round
                         )
                     }
+                    CharacterRigArchetype.MECHANIC_OUTDOORSMAN -> {
+                        // Wavy dark-brown side locks + slightly receding crown + sunglasses resting on top + full scruffy beard & mustache
+                        drawCircle(
+                            color = Color(0xFF3B2417),
+                            radius = w * 0.14f,
+                            center = Offset(w * 0.21f, h * 0.44f)
+                        )
+                        drawCircle(
+                            color = Color(0xFF3B2417),
+                            radius = w * 0.14f,
+                            center = Offset(w * 0.79f, h * 0.44f)
+                        )
+                        drawArc(
+                            color = Color(0xFF4A2E1E),
+                            startAngle = 200f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.24f, h * 0.14f),
+                            size = Size(w * 0.52f, h * 0.28f),
+                            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        // Dark sunglasses pushed up on top of head
+                        drawRoundRect(
+                            color = Color(0xFF141821),
+                            topLeft = Offset(w * 0.27f, h * 0.14f),
+                            size = Size(w * 0.20f, h * 0.11f),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF141821),
+                            topLeft = Offset(w * 0.53f, h * 0.14f),
+                            size = Size(w * 0.20f, h * 0.11f),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                        // Full scruffy dark-brown beard & mustache
+                        drawArc(
+                            color = Color(0xFF3A2316),
+                            startAngle = 5f,
+                            sweepAngle = 170f,
+                            useCenter = true,
+                            topLeft = Offset(w * 0.22f, h * 0.48f),
+                            size = Size(w * 0.56f, h * 0.40f)
+                        )
+                        drawLine(
+                            color = Color(0xFF2B1910),
+                            start = Offset(w * 0.35f, h * 0.58f),
+                            end = Offset(w * 0.65f, h * 0.58f),
+                            strokeWidth = 2.6.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
                     else -> {
                         drawArc(
                             color = Color(0xFF546E7A),
@@ -958,8 +1026,17 @@ private fun DrawScope.drawHumanTownRig(
         else -> 0f
     }
 
-    val legStroke = if (isRainCloud) 3.8.dp.toPx() else 5.2.dp.toPx()
-    val pantColor = if (isRainCloud) Color(0xFF1A2236) else Color(0xFF263238)
+    val isCharz = archetype == CharacterRigArchetype.MECHANIC_OUTDOORSMAN
+    val legStroke = when {
+        isRainCloud -> 3.8.dp.toPx()
+        isCharz -> 5.6.dp.toPx() // Size 34 straight-fit dark indigo denim jeans
+        else -> 5.2.dp.toPx()
+    }
+    val pantColor = when {
+        isRainCloud -> Color(0xFF1A2236)
+        isCharz -> Color(0xFF1B2838)
+        else -> Color(0xFF263238)
+    }
 
     // Left & Right Legs
     val leftFootX = cx - w * 0.08f - strideSwing
@@ -1029,6 +1106,63 @@ private fun DrawScope.drawHumanTownRig(
                 start = Offset(cx - torsoWidth / 2f, (torsoTop + torsoBottom) / 2f),
                 end = Offset(cx + torsoWidth / 2f, (torsoTop + torsoBottom) / 2f),
                 strokeWidth = 2.dp.toPx()
+            )
+        }
+        CharacterRigArchetype.MECHANIC_OUTDOORSMAN -> {
+            // Shirt M: Navy-blue, rust-red & off-white plaid button-up flannel with dual buttoned chest pockets!
+            val leftX = cx - torsoWidth / 2f
+            val rightX = cx + torsoWidth / 2f
+            val tH = torsoBottom - torsoTop
+            // Horizontal rust-red & white plaid stripes
+            drawLine(
+                color = Color(0xFFC84B31),
+                start = Offset(leftX + 2f, torsoTop + tH * 0.34f),
+                end = Offset(rightX - 2f, torsoTop + tH * 0.34f),
+                strokeWidth = 2.1.dp.toPx()
+            )
+            drawLine(
+                color = Color(0xFFC84B31),
+                start = Offset(leftX + 2f, torsoTop + tH * 0.70f),
+                end = Offset(rightX - 2f, torsoTop + tH * 0.70f),
+                strokeWidth = 2.1.dp.toPx()
+            )
+            drawLine(
+                color = Color(0xFFE8EEF5).copy(alpha = 0.75f),
+                start = Offset(leftX + 2f, torsoTop + tH * 0.52f),
+                end = Offset(rightX - 2f, torsoTop + tH * 0.52f),
+                strokeWidth = 1.1.dp.toPx()
+            )
+            // Vertical plaid lines + center button placket
+            drawLine(
+                color = Color(0xFFC84B31).copy(alpha = 0.85f),
+                start = Offset(cx - torsoWidth * 0.24f, torsoTop + 2f),
+                end = Offset(cx - torsoWidth * 0.24f, torsoBottom - 2f),
+                strokeWidth = 1.6.dp.toPx()
+            )
+            drawLine(
+                color = Color(0xFFC84B31).copy(alpha = 0.85f),
+                start = Offset(cx + torsoWidth * 0.24f, torsoTop + 2f),
+                end = Offset(cx + torsoWidth * 0.24f, torsoBottom - 2f),
+                strokeWidth = 1.6.dp.toPx()
+            )
+            drawLine(
+                color = Color(0xFFE8EEF5).copy(alpha = 0.7f),
+                start = Offset(cx, torsoTop + 2f),
+                end = Offset(cx, torsoBottom - 2f),
+                strokeWidth = 1.2.dp.toPx()
+            )
+            // Dual chest pockets
+            drawRoundRect(
+                color = Color(0xFF1A2B45),
+                topLeft = Offset(cx - torsoWidth * 0.38f, torsoTop + tH * 0.26f),
+                size = Size(torsoWidth * 0.26f, tH * 0.28f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
+            drawRoundRect(
+                color = Color(0xFF1A2B45),
+                topLeft = Offset(cx + torsoWidth * 0.12f, torsoTop + tH * 0.26f),
+                size = Size(torsoWidth * 0.26f, tH * 0.28f),
+                cornerRadius = CornerRadius(2f, 2f)
             )
         }
         else -> Unit

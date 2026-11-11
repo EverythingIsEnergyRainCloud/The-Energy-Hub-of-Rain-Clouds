@@ -9,6 +9,7 @@ import com.example.data.model.ForumPost
 import com.example.data.model.NotebookEntry
 import com.example.data.model.Poll
 import com.example.data.model.QaItem
+import com.example.data.model.ResearchItem
 import com.example.data.model.Workflow
 import com.example.data.model.WorkflowEdgeData
 import com.example.data.model.WorkflowNodeData
@@ -583,6 +584,95 @@ class FlowStackRepository(private val db: FirebaseFirestore) {
     suspend fun deleteNotebookEntry(notebookId: String) {
         requireUserId()
         val docRef = db.collection("notebooks").document(notebookId)
+        try {
+            docRef.delete().await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docRef.path)
+            throw e
+        }
+    }
+
+    // --- 7. RESEARCH VAULT (SAVED VIDEO LINKS & FILES) ---
+    fun observeUserResearchItems(userId: String): Flow<List<ResearchItem>> =
+        db.collection("research_items")
+            .whereEqualTo("userId", userId)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(ResearchItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+            }
+            .catch { err ->
+                logFlowErrorIfSignedIn(err, userId, OperationType.LIST, "research_items")
+                throw err
+            }
+
+    suspend fun saveResearchItem(
+        existingId: String?,
+        title: String,
+        sourceType: String,
+        urlOrUri: String,
+        notesOrTranscript: String,
+        tags: List<String>
+    ): String {
+        val uid = requireUserId()
+        val allowedTypes = setOf(
+            "YOUTUBE_VIDEO", "VIDEO_LINK", "GOOGLE_PHOTO_VIDEO",
+            "SUNO_TRACK", "FILE_OR_NOTE", "WEB_PORTAL"
+        )
+        val safeType = if (sourceType in allowedTypes) sourceType else "VIDEO_LINK"
+        val cleanTags = tags.map { it.trim().take(50) }.filter { it.isNotBlank() }.distinct().take(8)
+        val safeTitle = title.trim().take(160).ifBlank { "Saved Research Source" }
+        val safeUrl = urlOrUri.trim().take(1200).ifBlank { "note://local" }
+        val safeNotes = notesOrTranscript.trim().take(8000)
+
+        if (existingId.isNullOrBlank()) {
+            val docRef = db.collection("research_items").document()
+            val payload = mapOf(
+                "userId" to uid,
+                "title" to safeTitle,
+                "sourceType" to safeType,
+                "urlOrUri" to safeUrl,
+                "notesOrTranscript" to safeNotes,
+                "tags" to cleanTags,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            try {
+                docRef.set(payload).await()
+                return docRef.id
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.CREATE, docRef.path)
+                throw e
+            }
+        } else {
+            val docRef = db.collection("research_items").document(existingId)
+            val updates = mapOf(
+                "title" to safeTitle,
+                "sourceType" to safeType,
+                "urlOrUri" to safeUrl,
+                "notesOrTranscript" to safeNotes,
+                "tags" to cleanTags,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            try {
+                docRef.update(updates).await()
+                return existingId
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+                throw e
+            }
+        }
+    }
+
+    suspend fun deleteResearchItem(itemId: String) {
+        requireUserId()
+        val docRef = db.collection("research_items").document(itemId)
         try {
             docRef.delete().await()
         } catch (e: CancellationException) {

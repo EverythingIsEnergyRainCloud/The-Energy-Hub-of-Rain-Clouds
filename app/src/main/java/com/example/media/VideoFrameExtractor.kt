@@ -76,4 +76,87 @@ object VideoFrameExtractor {
         val targetH = (h * ratio).toInt().coerceAtLeast(1)
         return Bitmap.createScaledBitmap(src, targetW, targetH, true)
     }
+
+    data class PickedFileInspection(
+        val displayName: String,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val extractedTextOrSummary: String
+    )
+
+    suspend fun inspectPickedDocumentOrMediaUri(context: Context, uri: Uri): PickedFileInspection =
+        withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val mime = resolver.getType(uri).orEmpty()
+            var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Saved_Research_File"
+            var sizeBytes = 0L
+
+            try {
+                resolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (nameIdx >= 0) {
+                            val queried = cursor.getString(nameIdx)
+                            if (!queried.isNullOrBlank()) name = queried
+                        }
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            sizeBytes = cursor.getLong(sizeIdx)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            val isReadableText = mime.startsWith("text/") ||
+                mime.contains("json") ||
+                mime.contains("xml") ||
+                mime.contains("csv") ||
+                name.endsWith(".md", ignoreCase = true) ||
+                name.endsWith(".txt", ignoreCase = true) ||
+                name.endsWith(".srt", ignoreCase = true) ||
+                name.endsWith(".vtt", ignoreCase = true) ||
+                name.endsWith(".json", ignoreCase = true) ||
+                name.endsWith(".kt", ignoreCase = true) ||
+                name.endsWith(".py", ignoreCase = true)
+
+            val summary = when {
+                isReadableText -> {
+                    try {
+                        resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                            val buf = CharArray(5500)
+                            val n = reader.read(buf)
+                            if (n > 0) String(buf, 0, n).trim() else ""
+                        }.orEmpty().ifBlank { "Attached text file: $name (${mime.ifBlank { "text/plain" }})" }
+                    } catch (_: Exception) {
+                        "Attached text document: $name"
+                    }
+                }
+                mime.startsWith("video/") -> {
+                    try {
+                        val videoMeta = extractVideoKeyframes(context, uri)
+                        "Local/Google Photos Video File '$name' • Duration: ${videoMeta.durationLabel} • Resolution: ${videoMeta.resolutionLabel}"
+                    } catch (_: Exception) {
+                        "Video file '$name' ($mime, ${sizeBytes / 1024} KB)"
+                    }
+                }
+                mime.startsWith("image/") -> {
+                    "Visual reference image '$name' ($mime, ${sizeBytes / 1024} KB)"
+                }
+                mime.startsWith("audio/") -> {
+                    "Audio recording / stem '$name' ($mime, ${sizeBytes / 1024} KB)"
+                }
+                else -> {
+                    val kb = if (sizeBytes > 0) "${sizeBytes / 1024} KB" else "linked URI"
+                    "Saved research file '$name' (${mime.ifBlank { "document" }}, $kb)"
+                }
+            }
+
+            PickedFileInspection(
+                displayName = name,
+                mimeType = mime,
+                sizeBytes = sizeBytes,
+                extractedTextOrSummary = summary
+            )
+        }
 }
