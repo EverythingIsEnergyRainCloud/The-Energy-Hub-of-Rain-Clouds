@@ -14,8 +14,9 @@ import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.ai.AiOrchestratorService
 import com.example.data.ai.OverloadAnalysisResult
 import com.example.data.model.AiServiceType
-import com.example.data.model.CharacterTaskAssignment
+import com.example.data.model.CharacterCustomPhoto
 import com.example.data.model.CharacterTaskType
+import com.example.data.model.CommunityMilestoneNotification
 import com.example.data.model.ContentDigest
 import com.example.data.model.CrewResearchCompilationResult
 import com.example.data.model.ExplorerDialogueLine
@@ -25,6 +26,7 @@ import com.example.data.model.NodeRunStatus
 import com.example.data.model.NotebookEntry
 import com.example.data.model.Poll
 import com.example.data.model.QaItem
+import com.example.data.model.RegenerativeCommunityModule
 import com.example.data.model.ResearchItem
 import com.example.data.model.SesameChatTurn
 import com.example.data.model.SunoTrackItem
@@ -48,7 +50,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,6 +65,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -246,12 +251,39 @@ class StudioViewModel(
     private val _explorerPostcardBitmap = MutableStateFlow<Bitmap?>(null)
     val explorerPostcardBitmap: StateFlow<Bitmap?> = _explorerPostcardBitmap.asStateFlow()
 
-    // --- 3C. COMPOSE CHARACTER RENDERING STAGE, HOT SPRINGS CREW & TASK ASSIGNMENTS ---
+    // --- 3C. COMPOSE CHARACTER RENDERING STAGE & 3 CORE CHARACTER FUNCTIONS ---
     private val _stageCast = MutableStateFlow(HotSpringsTownCast.buildInitialStageCast())
     val stageCast: StateFlow<List<CharacterStageInstance>> = _stageCast.asStateFlow()
 
-    private val _characterAssignments = MutableStateFlow(defaultCharacterAssignments())
-    val characterAssignments: StateFlow<Map<String, CharacterTaskAssignment>> = _characterAssignments.asStateFlow()
+    private val _activeCharacterTaskMode = MutableStateFlow(CharacterTaskType.REGENERATIVE_COMMUNITY_BUILDER)
+    val activeCharacterTaskMode: StateFlow<CharacterTaskType> = _activeCharacterTaskMode.asStateFlow()
+
+    private val _characterCustomPhotos = MutableStateFlow<List<CharacterCustomPhoto>>(emptyList())
+    val characterCustomPhotos: StateFlow<List<CharacterCustomPhoto>> = _characterCustomPhotos.asStateFlow()
+
+    private val _characterPhotoTaskState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
+    val characterPhotoTaskState: StateFlow<TaskUiState> = _characterPhotoTaskState.asStateFlow()
+
+    private val _communityModules = MutableStateFlow(defaultStarterCommunityModules())
+    val communityModules: StateFlow<List<RegenerativeCommunityModule>> = _communityModules.asStateFlow()
+
+    private val _communityBuildState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
+    val communityBuildState: StateFlow<TaskUiState> = _communityBuildState.asStateFlow()
+
+    private val _isAutoEvolvingCommunity = MutableStateFlow(false)
+    val isAutoEvolvingCommunity: StateFlow<Boolean> = _isAutoEvolvingCommunity.asStateFlow()
+
+    private val _communityMessageHistory = MutableStateFlow(defaultInitialCommunityMessages())
+    val communityMessageHistory: StateFlow<List<CommunityMilestoneNotification>> = _communityMessageHistory.asStateFlow()
+
+    private val _floatingCommunityMessage = MutableStateFlow<CommunityMilestoneNotification?>(
+        defaultInitialCommunityMessages().firstOrNull()
+    )
+    val floatingCommunityMessage: StateFlow<CommunityMilestoneNotification?> = _floatingCommunityMessage.asStateFlow()
+
+    private var floatingDismissJob: Job? = null
+    private var autoEvolveJob: Job? = null
+    private var autoRotationIndex: Int = 0
 
     private val _djGrooveActive = MutableStateFlow(true)
     val djGrooveActive: StateFlow<Boolean> = _djGrooveActive.asStateFlow()
@@ -334,7 +366,9 @@ class StudioViewModel(
             "Suno Music" to _sunoTaskState,
             "Sesame Voice" to _sesameTaskState,
             "Explorers" to _explorerTaskState,
-            "Research Vault" to _researchTaskState
+            "Research Vault" to _researchTaskState,
+            "Custom Photo" to _characterPhotoTaskState,
+            "Regen Community" to _communityBuildState
         )
         var wasRunningPreviously = false
         viewModelScope.launch {
@@ -2001,150 +2035,477 @@ class StudioViewModel(
         }
     }
 
-    // --- 8. INDIVIDUAL CHARACTER TASK & VIDEO/CONTENT ASSIGNMENTS ---
-    fun assignTaskToCharacter(
-        characterId: String,
-        taskType: CharacterTaskType,
-        contentTitle: String,
-        contentSourceType: String,
-        contentUrlOrUri: String,
-        contentNotes: String,
-        attachedVaultItemIds: List<String> = emptyList()
-    ) {
-        val profile = HotSpringsTownCast.findProfile(characterId)
-        val assignment = CharacterTaskAssignment(
-            id = "task_${profile.id}_${System.currentTimeMillis()}",
-            characterId = profile.id,
-            taskType = taskType,
-            contentTitle = contentTitle.ifBlank { "Studio Resource" },
-            contentSourceType = contentSourceType,
-            contentUrlOrUri = contentUrlOrUri,
-            contentNotes = contentNotes,
-            attachedVaultItemIds = attachedVaultItemIds
-        )
-        _characterAssignments.update { it + (profile.id to assignment) }
-        _stageCast.update { cast ->
-            HotSpringsTownCast.applySingleCharacterMood(
-                currentCast = cast,
-                characterId = profile.id,
-                mood = CharacterMood.CURIOUS,
-                reason = "Assigned ${taskType.shortBadge}: '${assignment.contentTitle.take(28)}'",
-                speechBubble = "Got my assignment: ${assignment.contentTitle.take(30)}!",
-                targetLabel = assignment.contentTitle
-            )
-        }
+    // --- 8. SIMPLIFIED 3-FUNCTION CHARACTER HUB ---
+    // Function 1: Adding Songs to the Suno Player
+    // Function 2: Creating & Displaying Custom Photos
+    // Function 3: Self-Generative Regenerative Farming & Sovereign Living Community Builder
+
+    fun selectCharacterTaskMode(mode: CharacterTaskType) {
+        _activeCharacterTaskMode.value = mode
     }
 
-    fun runSingleCharacterAssignment(
+    private fun wardrobeForCharacter(characterId: String): String = when (characterId) {
+        HotSpringsTownCast.rainCloud.id -> _rainOutfit.value
+        HotSpringsTownCast.zeus.id -> _zeusGear.value
+        HotSpringsTownCast.charz.id -> _charzOutfit.value
+        else -> HotSpringsTownCast.findProfile(characterId).physicalSpecSummary
+    }
+
+    fun characterAddSunoSongsFromLinks(
         context: Context,
         characterId: String,
-        explicitKeyframes: List<Bitmap> = emptyList()
+        batchLinksInput: String,
+        customTitlePrefix: String = "",
+        autoShufflePlay: Boolean = true
     ) {
         val profile = HotSpringsTownCast.findProfile(characterId)
-        val currentAssignment = _characterAssignments.value[profile.id] ?: return
-        val vaultList = (researchItems.value as? DataState.Success)?.data.orEmpty()
-        val attachedVaultItems = vaultList.filter { it.id in currentAssignment.attachedVaultItemIds }
-
-        _characterAssignments.update { map ->
-            map + (profile.id to currentAssignment.copy(isRunning = true, errorMessage = null))
+        val prefix = customTitlePrefix.ifBlank { "${profile.displayName}'s Pick" }
+        val parsedList = SunoLinkParser.parseBatchInput(batchLinksInput, prefix)
+        if (parsedList.isEmpty()) {
+            _sunoTaskState.value = TaskUiState.Error("Paste one or more Suno song URLs (suno.com/song/...) or audio links.")
+            return
         }
-        _stageCast.update { cast ->
-            HotSpringsTownCast.applySingleCharacterMood(
-                currentCast = cast,
-                characterId = profile.id,
-                mood = CharacterMood.THINKING,
-                reason = "${profile.displayName} working on ${currentAssignment.taskType.shortBadge}",
-                speechBubble = "Digging into '${currentAssignment.contentTitle.take(26)}'...",
-                targetLabel = currentAssignment.contentTitle
-            )
-        }
-
         viewModelScope.launch {
+            _sunoTaskState.value = TaskUiState.Running("${profile.displayName} is adding ${parsedList.size} song(s) to the Suno player...")
             try {
-                val frames = if (explicitKeyframes.isNotEmpty()) {
-                    explicitKeyframes
-                } else if (currentAssignment.contentUrlOrUri.startsWith("content://") &&
-                    currentAssignment.contentSourceType in setOf("GOOGLE_PHOTO_VIDEO", "VIDEO_FILE")
-                ) {
-                    try {
-                        VideoFrameExtractor.extractVideoKeyframes(
-                            context.applicationContext,
-                            Uri.parse(currentAssignment.contentUrlOrUri)
-                        ).keyframes
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else {
-                    emptyList()
+                val enriched = parsedList.map { SunoLinkParser.enrichSunoLinkOnline(it) }
+                val backdropUri = SunoPlayerController.galleryBackdropUris.value.firstOrNull().orEmpty()
+                val newTracks = enriched.map { link ->
+                    SunoTrackItem(
+                        id = UUID.randomUUID().toString(),
+                        title = link.defaultTitle,
+                        styleTags = "Curated by ${profile.displayName} • Suno Player",
+                        bpm = 96,
+                        lyricsOrNotes = "Added by ${profile.displayName} (${profile.hometownRole}) • ${link.originalInput}",
+                        audioSourcePathOrUrl = link.resolvedStreamUrl,
+                        isLocalFile = link.resolvedStreamUrl.startsWith("content://") || link.resolvedStreamUrl.startsWith("/"),
+                        visualUri = backdropUri
+                    )
                 }
-
-                val (gesture, bubble, detailed) = aiService.runCharacterTaskAssignment(
-                    character = profile,
-                    assignment = currentAssignment,
-                    attachedVaultSources = attachedVaultItems,
-                    keyframes = frames
-                )
-                _characterAssignments.update { map ->
-                    map + (profile.id to currentAssignment.copy(
-                        isRunning = false,
-                        resultSummary = detailed,
-                        gestureHeadline = gesture,
-                        errorMessage = null
-                    ))
-                }
-                val finishMood = when {
-                    currentAssignment.taskType == CharacterTaskType.JAM_SESSION_CURATOR -> CharacterMood.GROOVING
-                    profile.id == HotSpringsTownCast.zeus.id -> CharacterMood.EXCITED
-                    else -> CharacterMood.HAPPY
-                }
+                SunoPlayerController.addTracksToTop(newTracks)
                 _stageCast.update { cast ->
                     HotSpringsTownCast.applySingleCharacterMood(
                         currentCast = cast,
                         characterId = profile.id,
-                        mood = finishMood,
-                        reason = "Finished ${currentAssignment.taskType.shortBadge}",
-                        speechBubble = bubble,
-                        targetLabel = currentAssignment.contentTitle
+                        mood = CharacterMood.GROOVING,
+                        reason = "${profile.displayName} queued ${newTracks.size} Suno track(s)",
+                        speechBubble = "Queued ${newTracks.size} song(s) onto the Suno player—let's groove!",
+                        targetLabel = "Suno Player"
                     )
                 }
-                // Also post a live turn into the Porch commentary feed so the whole room sees their finding!
                 val line = ExplorerDialogueLine(
-                    id = "assign_${System.currentTimeMillis()}_${profile.id}",
+                    id = "suno_link_${System.currentTimeMillis()}_${profile.id}",
                     speaker = profile.displayName,
                     isZeus = profile.id == HotSpringsTownCast.zeus.id,
-                    gestureCue = gesture,
-                    text = detailed.take(360),
+                    gestureCue = "queues ${newTracks.size} Suno song(s) onto the porch player",
+                    text = "Added ${newTracks.joinToString { "'${it.title}'" }} right to the top of our Suno player!",
                     characterId = profile.id,
-                    roleBadge = "${profile.shortBadge} • ${currentAssignment.taskType.shortBadge}"
+                    roleBadge = "${profile.shortBadge} • Suno Player"
                 )
                 _explorerDialogue.update { (it + line).takeLast(14) }
+                if (autoShufflePlay) {
+                    SunoPlayerController.playTrack(context.applicationContext, newTracks.first().id)
+                }
+                _sunoTaskState.value = TaskUiState.Success("${profile.displayName} added ${newTracks.size} song(s) to Suno!")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Character task failed for ${profile.displayName}", e)
-                _characterAssignments.update { map ->
-                    map + (profile.id to currentAssignment.copy(
-                        isRunning = false,
-                        errorMessage = e.localizedMessage ?: "Task failed."
-                    ))
-                }
-                _stageCast.update { cast ->
-                    HotSpringsTownCast.applySingleCharacterMood(
-                        currentCast = cast,
-                        characterId = profile.id,
-                        mood = CharacterMood.ALERT,
-                        reason = "Hit a snag on ${currentAssignment.contentTitle}",
-                        speechBubble = "Hold up—hit a snag on my task!",
-                        targetLabel = currentAssignment.contentTitle
-                    )
-                }
+                Log.e(TAG, "Failed adding character Suno songs", e)
+                _sunoTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed adding songs to Suno player.")
             }
         }
     }
 
-    fun runAllCharacterAssignments(context: Context) {
-        _characterAssignments.value.keys.forEach { charId ->
-            runSingleCharacterAssignment(context, charId)
+    fun characterComposeAndAddSunoSong(
+        context: Context,
+        characterId: String,
+        vibeOrTopic: String,
+        autoPlay: Boolean = true
+    ) {
+        val profile = HotSpringsTownCast.findProfile(characterId)
+        val latestCommunityContext = _communityModules.value.take(3).joinToString("; ") { "${it.title} (${it.pillarCategory})" }
+        viewModelScope.launch {
+            _sunoTaskState.value = TaskUiState.Running("${profile.displayName} is composing & adding a song to the Suno player...")
+            _stageCast.update { cast ->
+                HotSpringsTownCast.applySingleCharacterMood(
+                    currentCast = cast,
+                    characterId = profile.id,
+                    mood = CharacterMood.THINKING,
+                    reason = "Composing Suno song",
+                    speechBubble = "Writing a fresh porch & harvest song for the Suno deck...",
+                    targetLabel = "Suno Player"
+                )
+            }
+            try {
+                val songPlan = aiService.composeCharacterSunoSong(
+                    character = profile,
+                    vibeOrTopic = vibeOrTopic,
+                    communityContextSummary = latestCommunityContext
+                )
+                val presetIdx = (profile.id.hashCode().and(0x7fffffff)) % 4
+                val wavFile = SunoStemSynthesizer.synthesizeBackingStemWav(
+                    context = context.applicationContext,
+                    titleSlug = songPlan.trackTitle,
+                    bpm = songPlan.recommendedBpm,
+                    moodPreset = presetIdx
+                )
+                val newTrack = SunoTrackItem(
+                    id = UUID.randomUUID().toString(),
+                    title = songPlan.trackTitle,
+                    styleTags = "${profile.displayName} • ${songPlan.styleTags}",
+                    bpm = songPlan.recommendedBpm,
+                    lyricsOrNotes = songPlan.lyricsAndStructure,
+                    audioSourcePathOrUrl = wavFile.absolutePath,
+                    isLocalFile = true
+                )
+                SunoPlayerController.addTracksToTop(listOf(newTrack))
+                if (autoPlay) {
+                    SunoPlayerController.playTrack(context.applicationContext, newTrack.id)
+                }
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applySingleCharacterMood(
+                        currentCast = cast,
+                        characterId = profile.id,
+                        mood = CharacterMood.GROOVING,
+                        reason = "Added '${songPlan.trackTitle}' to Suno player",
+                        speechBubble = songPlan.spokenPorchIntro,
+                        targetLabel = songPlan.trackTitle
+                    )
+                }
+                val line = ExplorerDialogueLine(
+                    id = "suno_comp_${System.currentTimeMillis()}_${profile.id}",
+                    speaker = profile.displayName,
+                    isZeus = profile.id == HotSpringsTownCast.zeus.id,
+                    gestureCue = songPlan.gestureHeadline,
+                    text = "${songPlan.spokenPorchIntro} ('${songPlan.trackTitle}' • ${songPlan.recommendedBpm} BPM)",
+                    characterId = profile.id,
+                    roleBadge = "${profile.shortBadge} • Suno Player"
+                )
+                _explorerDialogue.update { (it + line).takeLast(14) }
+                _sunoTaskState.value = TaskUiState.Success("${profile.displayName} added '${songPlan.trackTitle}' (${songPlan.recommendedBpm} BPM) to Suno!")
+                trackUsageAndPushCloud("gemini", 1)
+                trackUsageAndPushCloud("suno", 10)
+            } catch (e: TimeoutCancellationException) {
+                _sunoTaskState.value = TaskUiState.Error("Song composition timed out after 60 seconds.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Character Suno composition failed", e)
+                _sunoTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed to compose Suno song.")
+            }
+        }
+    }
+
+    fun characterCreateCustomPhoto(
+        characterId: String,
+        prompt: String,
+        includeCharacterInScene: Boolean = true,
+        referenceBitmap: Bitmap? = null
+    ) {
+        val profile = HotSpringsTownCast.findProfile(characterId)
+        val wardrobe = wardrobeForCharacter(profile.id)
+        viewModelScope.launch {
+            _characterPhotoTaskState.value = TaskUiState.Running(
+                "${profile.displayName} is creating your custom NanoBanana 2.1 photo (30–60s)..."
+            )
+            _stageCast.update { cast ->
+                HotSpringsTownCast.applySingleCharacterMood(
+                    currentCast = cast,
+                    characterId = profile.id,
+                    mood = CharacterMood.THINKING,
+                    reason = "Framing custom photo",
+                    speechBubble = "Framing the light for a custom photo...",
+                    targetLabel = "Custom Photo Gallery"
+                )
+            }
+            try {
+                val createdPhoto = aiService.createCharacterCustomPhoto(
+                    character = profile,
+                    userPrompt = prompt,
+                    includeCharacterInScene = includeCharacterInScene,
+                    characterWardrobe = wardrobe,
+                    referenceBitmap = referenceBitmap
+                )
+                _characterCustomPhotos.update { current -> listOf(createdPhoto) + current }
+                _stageCast.update { cast ->
+                    HotSpringsTownCast.applySingleCharacterMood(
+                        currentCast = cast,
+                        characterId = profile.id,
+                        mood = CharacterMood.HAPPY,
+                        reason = "Created photo '${createdPhoto.title}'",
+                        speechBubble = "Developed '${createdPhoto.title}'—check the gallery!",
+                        targetLabel = createdPhoto.title
+                    )
+                }
+                val line = ExplorerDialogueLine(
+                    id = "photo_${System.currentTimeMillis()}_${profile.id}",
+                    speaker = profile.displayName,
+                    isZeus = profile.id == HotSpringsTownCast.zeus.id,
+                    gestureCue = "pins fresh custom photo '${createdPhoto.title}' to the porch gallery",
+                    text = createdPhoto.caption,
+                    characterId = profile.id,
+                    roleBadge = "${profile.shortBadge} • Custom Photo"
+                )
+                _explorerDialogue.update { (it + line).takeLast(14) }
+                _characterPhotoTaskState.value = TaskUiState.Success("Displayed '${createdPhoto.title}' in Custom Photos!")
+                trackUsageAndPushCloud("gemini", 2)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Custom photo timed out", e)
+                _characterPhotoTaskState.value = TaskUiState.Error("Custom photo generation timed out after 60 seconds.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Custom photo generation failed", e)
+                _characterPhotoTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Custom photo generation failed.")
+            }
+        }
+    }
+
+    fun selfGenerateNextCommunityModule(
+        preferredCharacterId: String? = null,
+        optionalSeedDirection: String = "",
+        alsoCreateCustomPhoto: Boolean = false
+    ) {
+        if (_communityBuildState.value is TaskUiState.Running) return
+        viewModelScope.launch {
+            executeSingleCommunityGenerationStep(
+                preferredCharacterId = preferredCharacterId,
+                optionalSeedDirection = optionalSeedDirection,
+                alsoCreateCustomPhoto = alsoCreateCustomPhoto
+            )
+        }
+    }
+
+    fun setAutoEvolveCommunity(enabled: Boolean, autoCreatePhotos: Boolean = false) {
+        if (!enabled) {
+            _isAutoEvolvingCommunity.value = false
+            autoEvolveJob?.cancel()
+            autoEvolveJob = null
+            return
+        }
+        if (_isAutoEvolvingCommunity.value && autoEvolveJob?.isActive == true) return
+        _isAutoEvolvingCommunity.value = true
+        autoEvolveJob = viewModelScope.launch {
+            val rotationOrder = listOf(
+                HotSpringsTownCast.rainCloud.id,
+                HotSpringsTownCast.charz.id,
+                HotSpringsTownCast.maeveHolloway.id,
+                HotSpringsTownCast.booneWhitaker.id,
+                HotSpringsTownCast.silasCreekmore.id,
+                HotSpringsTownCast.zeus.id,
+                HotSpringsTownCast.djShortleaf.id,
+                HotSpringsTownCast.joleneCarver.id
+            )
+            try {
+                while (isActive && _isAutoEvolvingCommunity.value) {
+                    val nextLeaderId = rotationOrder[autoRotationIndex % rotationOrder.size]
+                    autoRotationIndex++
+                    val ok = executeSingleCommunityGenerationStep(
+                        preferredCharacterId = nextLeaderId,
+                        optionalSeedDirection = "",
+                        alsoCreateCustomPhoto = autoCreatePhotos
+                    )
+                    if (!ok) {
+                        // Pause auto-evolution cleanly if an API error/quota limit hits so we never spin on errors
+                        _isAutoEvolvingCommunity.value = false
+                        break
+                    }
+                    delay(8_500L)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _isAutoEvolvingCommunity.value = false
+            }
+        }
+    }
+
+    private suspend fun executeSingleCommunityGenerationStep(
+        preferredCharacterId: String?,
+        optionalSeedDirection: String,
+        alsoCreateCustomPhoto: Boolean
+    ): Boolean {
+        val leader = if (!preferredCharacterId.isNullOrBlank()) {
+            HotSpringsTownCast.findProfile(preferredCharacterId)
+        } else {
+            val all = HotSpringsTownCast.allCharacters
+            all[autoRotationIndex++ % all.size]
+        }
+        val activeCrew = _stageCast.value.map { it.profile }
+        val existing = _communityModules.value
+
+        _communityBuildState.value = TaskUiState.Running(
+            "${leader.displayName} is self-generating Step #${(existing.maxOfOrNull { it.stepNumber } ?: 0) + 1} for the Regenerative & Sovereign Community..."
+        )
+        _stageCast.update { cast ->
+            HotSpringsTownCast.applySingleCharacterMood(
+                currentCast = cast,
+                characterId = leader.id,
+                mood = CharacterMood.THINKING,
+                reason = "Designing regenerative & sovereign living module",
+                speechBubble = "Mapping the next regenerative homestead build...",
+                targetLabel = "Regen Community"
+            )
+        }
+
+        return try {
+            var newModule = aiService.selfGenerateRegenerativeCommunityModule(
+                leadCharacter = leader,
+                stageCrew = activeCrew,
+                existingModules = existing,
+                optionalSeedDirection = optionalSeedDirection
+            )
+            if (alsoCreateCustomPhoto) {
+                _communityBuildState.value = TaskUiState.Running(
+                    "Rendering custom photo for '${newModule.title}' (30–60s)..."
+                )
+                val bmp = aiService.generateNanoBananaImage(newModule.visualPhotoPrompt, null)
+                newModule = newModule.copy(customPhoto = bmp)
+                val galleryEntry = CharacterCustomPhoto(
+                    id = "photo_regen_${newModule.id}",
+                    characterId = leader.id,
+                    characterName = leader.displayName,
+                    title = newModule.title,
+                    caption = "${newModule.pillarCategory}: ${newModule.spokenPorchUpdate}",
+                    promptUsed = newModule.visualPhotoPrompt,
+                    bitmap = bmp
+                )
+                _characterCustomPhotos.update { listOf(galleryEntry) + it }
+            }
+
+            _communityModules.update { current -> listOf(newModule) + current }
+            _stageCast.update { cast ->
+                HotSpringsTownCast.applySingleCharacterMood(
+                    currentCast = cast,
+                    characterId = leader.id,
+                    mood = if (leader.id == HotSpringsTownCast.zeus.id) CharacterMood.EXCITED else CharacterMood.HAPPY,
+                    reason = "Built Step #${newModule.stepNumber}: ${newModule.title}",
+                    speechBubble = newModule.spokenPorchUpdate,
+                    targetLabel = newModule.title
+                )
+            }
+            val line = ExplorerDialogueLine(
+                id = "regen_turn_${newModule.id}",
+                speaker = leader.displayName,
+                isZeus = leader.id == HotSpringsTownCast.zeus.id,
+                gestureCue = newModule.gestureHeadline,
+                text = "${newModule.spokenPorchUpdate} — ${newModule.blueprintSummary}",
+                characterId = leader.id,
+                roleBadge = "Step #${newModule.stepNumber} • ${newModule.pillarCategory}"
+            )
+            _explorerDialogue.update { (it + line).takeLast(14) }
+            publishMilestoneCommunityMessage(module = newModule, leader = leader)
+            _communityBuildState.value = TaskUiState.Success(
+                "Step #${newModule.stepNumber} built by ${leader.displayName}: ${newModule.title}"
+            )
+            trackUsageAndPushCloud("gemini", if (alsoCreateCustomPhoto) 3 else 1)
+            true
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Community self-generation timed out", e)
+            _communityBuildState.value = TaskUiState.Error("Community blueprint timed out after 60 seconds.")
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Community self-generation failed", e)
+            _communityBuildState.value = TaskUiState.Error(e.localizedMessage ?: "Community generation failed.")
+            false
+        }
+    }
+
+    private fun publishMilestoneCommunityMessage(
+        module: RegenerativeCommunityModule,
+        leader: com.example.ui.characters.VirtualCharacterProfile
+    ) {
+        val message = CommunityMilestoneNotification(
+            id = "cmsg_${System.currentTimeMillis()}_${leader.id}",
+            characterId = leader.id,
+            characterName = leader.displayName,
+            characterRoleBadge = leader.shortBadge,
+            milestoneTitle = "Milestone #${module.stepNumber}: ${module.title}",
+            experimentDomain = module.pillarCategory,
+            communityMessage = module.communityMilestoneMessage.ifBlank { module.spokenPorchUpdate },
+            copperAndFrequencySpec = listOf(module.materialsAndCopperSpecs, module.frequencyAndEnergyMetrics)
+                .filter { it.isNotBlank() }
+                .joinToString(" • "),
+            linkedModuleId = module.id,
+            stepNumber = module.stepNumber,
+            isRead = false
+        )
+        _communityMessageHistory.update { current -> (listOf(message) + current).take(25) }
+        showFloatingCommunityMessage(message)
+    }
+
+    fun showFloatingCommunityMessage(notification: CommunityMilestoneNotification) {
+        _floatingCommunityMessage.value = notification
+        floatingDismissJob?.cancel()
+        floatingDismissJob = viewModelScope.launch {
+            delay(10_500L)
+            if (_floatingCommunityMessage.value?.id == notification.id) {
+                _floatingCommunityMessage.value = null
+            }
+        }
+    }
+
+    fun dismissFloatingCommunityMessage(markRead: Boolean = true) {
+        floatingDismissJob?.cancel()
+        val current = _floatingCommunityMessage.value
+        _floatingCommunityMessage.value = null
+        if (markRead && current != null) {
+            markCommunityMessageRead(current.id)
+        }
+    }
+
+    fun markCommunityMessageRead(messageId: String) {
+        _communityMessageHistory.update { list ->
+            list.map { if (it.id == messageId) it.copy(isRead = true) else it }
+        }
+    }
+
+    fun markAllCommunityMessagesRead() {
+        _communityMessageHistory.update { list ->
+            list.map { it.copy(isRead = true) }
+        }
+    }
+
+    fun broadcastModuleMilestoneNotification(moduleId: String) {
+        val target = _communityModules.value.firstOrNull { it.id == moduleId } ?: return
+        val leader = HotSpringsTownCast.findProfile(target.leadCharacterId)
+        publishMilestoneCommunityMessage(target, leader)
+    }
+
+    fun createPhotoForCommunityModule(moduleId: String) {
+        val target = _communityModules.value.firstOrNull { it.id == moduleId } ?: return
+        val leader = HotSpringsTownCast.findProfile(target.leadCharacterId)
+        viewModelScope.launch {
+            _characterPhotoTaskState.value = TaskUiState.Running(
+                "${leader.displayName} is photographing '${target.title}' (30–60s)..."
+            )
+            try {
+                val bmp = aiService.generateNanoBananaImage(target.visualPhotoPrompt, null)
+                _communityModules.update { list ->
+                    list.map { if (it.id == moduleId) it.copy(customPhoto = bmp) else it }
+                }
+                val photoItem = CharacterCustomPhoto(
+                    id = "photo_mod_${System.currentTimeMillis()}",
+                    characterId = leader.id,
+                    characterName = leader.displayName,
+                    title = target.title,
+                    caption = "${target.pillarCategory} • ${target.ecosystemSynergy}",
+                    promptUsed = target.visualPhotoPrompt,
+                    bitmap = bmp
+                )
+                _characterCustomPhotos.update { listOf(photoItem) + it }
+                _characterPhotoTaskState.value = TaskUiState.Success("Created & displayed photo for '${target.title}'!")
+                trackUsageAndPushCloud("gemini", 2)
+            } catch (e: TimeoutCancellationException) {
+                _characterPhotoTaskState.value = TaskUiState.Error("Photo generation timed out after 60 seconds.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Module photo generation failed", e)
+                _characterPhotoTaskState.value = TaskUiState.Error(e.localizedMessage ?: "Failed to create module photo.")
+            }
         }
     }
 
@@ -2302,8 +2663,8 @@ class StudioViewModel(
                 id = "init_1",
                 speaker = "Rain Cloud",
                 isZeus = false,
-                gestureCue = "adjusts indigo wide-brim hat & points cyan reticle at portal",
-                text = "Alright Zeus, size-9 sneakers laced and our Quartz & Pine porch crew is gathered! Which website or FlowStack workspace should we scout first?",
+                gestureCue = "unrolls Ouachita contour map on the cedar porch table",
+                text = "Welcome to Gathering Energy in the Rainy Clouds! Our crew's tasks are streamlined to three things we love: queueing Suno songs, creating custom photos, and self-generating our regenerative farming & sovereign living community!",
                 characterId = "rain_cloud",
                 roleBadge = "5'7\" • Creator"
             ),
@@ -2311,67 +2672,93 @@ class StudioViewModel(
                 id = "init_2",
                 speaker = "Zeus",
                 isZeus = true,
-                gestureCue = "perks one ear up, wags white-tipped tail & taps med-lg paw",
-                text = "Collar translator loud and clear, Rain Cloud! One ear perked for trends and paws ready to boop any UI card we inspect!",
+                gestureCue = "perks one ear up, wags white-tipped tail & taps med-lg paw on the soil map",
+                text = "Collar translator loud and clear! I've already scouted the south-facing creek ridge for berry guilds and clean spring water!",
                 characterId = "zeus",
                 roleBadge = "60lb Hound"
             ),
             ExplorerDialogueLine(
                 id = "init_3",
-                speaker = "DJ Shortleaf",
+                speaker = "Charz",
                 isZeus = false,
-                gestureCue = "cues warm 92-BPM Ouachita pine lo-fi vinyl on the porch deck",
-                text = "Got the twilight Hot Springs vinyl spinning smooth behind y'all—pick any page or workflow node and we'll break down the rhythm together.",
-                characterId = "dj_shortleaf",
-                roleBadge = "Porch DJ"
+                gestureCue = "sets 9/16\" wrench beside solar charge controller in Shirt-M plaid flannel",
+                text = "Hands-on sovereign living, repairable tools, solar micro-grids, and Suno porch jammin' sessions—no politics, just neighbors building something real together.",
+                characterId = "charz_learner",
+                roleBadge = "Steward • Shirt M"
             ),
             ExplorerDialogueLine(
                 id = "init_4",
-                speaker = "Charz",
-                isZeus = false,
-                gestureCue = "flashes peace sign in Shirt-M plaid flannel & sets 9/16\" wrench on porch rail",
-                text = "New learner here—save your video links and files to the Research Vault or toss each of us our own video task, and let's jam without any political noise!",
-                characterId = "charz_learner",
-                roleBadge = "Learner • Shirt M"
-            ),
-            ExplorerDialogueLine(
-                id = "init_5",
                 speaker = "Maeve",
                 isZeus = false,
-                gestureCue = "lifts steaming Bathhouse Row sassafras tea mason jar",
-                text = "And when your Research Vault fills up with video links and files, we'll compile everything into one calm, crystal-clear brief together.",
+                gestureCue = "sets heirloom seed jars & sassafras tea on the porch rail",
+                text = "Tap Self-Generate or flip on Auto-Evolve anytime, and we'll keep expanding our living soil, seed bank, and homestead blueprints step by step.",
                 characterId = "maeve_herbalist",
                 roleBadge = "Herbalist"
             )
         )
 
-        private fun defaultCharacterAssignments(): Map<String, CharacterTaskAssignment> = mapOf(
-            "rain_cloud" to CharacterTaskAssignment(
-                id = "default_rain",
-                characterId = "rain_cloud",
-                taskType = CharacterTaskType.COMPILE_RESEARCH_SOURCES,
-                contentTitle = "Multi-Agent Creator Stack & Saved Research Links",
-                contentSourceType = "RESEARCH_VAULT",
-                contentUrlOrUri = "https://developer.android.com/ai",
-                contentNotes = "Synthesize saved video links and studio files into a cohesive narrative workflow."
+        private fun defaultInitialCommunityMessages(): List<CommunityMilestoneNotification> = listOf(
+            CommunityMilestoneNotification(
+                id = "cmsg_init_1",
+                characterId = "silas_tinkerer",
+                characterName = "Silas",
+                characterRoleBadge = "Quartz Tinker",
+                milestoneTitle = "Milestone #2: Telluric Copper-Zinc Earth Battery & 432Hz Basin",
+                experimentDomain = "Lost & Ambient Energy",
+                communityMessage = "Bench milestone reached! Paired Stubblefield-era copper earth rods with a 432Hz cymatic spring basin — steady 1.8V ambient trickle on the meter!",
+                copperAndFrequencySpec = "8-AWG spiral copper + zinc ground plates • 432Hz/528Hz water chime",
+                linkedModuleId = "regen_anchor_2",
+                stepNumber = 2,
+                isRead = false
+            )
+        )
+
+        private fun defaultStarterCommunityModules(): List<RegenerativeCommunityModule> = listOf(
+            RegenerativeCommunityModule(
+                id = "regen_anchor_2",
+                stepNumber = 2,
+                leadCharacterId = "silas_tinkerer",
+                leadCharacterName = "Silas",
+                collaboratorNames = listOf("Charz", "Maeve", "Rain Cloud"),
+                pillarCategory = "Lost & Ambient Energy",
+                title = "Telluric Copper-Zinc Earth Battery + 432Hz Cymatic Basin",
+                blueprintSummary = "Revives early telluric earth-battery research using paired bare copper coils and zinc ground plates buried in compost-rich mineral clay, bridged into a 432Hz & 528Hz cymatic copper bowl that primes heirloom seeds and spring water.",
+                oldKnowledgeRoot = "Nathan Stubblefield telluric earth-battery patents + ancient resonant copper water vessels combined with open-source INA219 voltage logging",
+                materialsAndCopperSpecs = "8-AWG annealed bare copper spirals, zinc earth rods, quartz-basalt grit bed, spun copper acoustic basin",
+                frequencyAndEnergyMetrics = "1.8V steady ambient telluric potential + 432Hz / 528Hz resonant seed-priming tone",
+                sovereignLivingSteps = listOf(
+                    "Sink bare 8-AWG copper spiral coils and zinc plates 24 inches apart in damp paramagnetic basalt soil.",
+                    "Log open-circuit voltage and micro-amp trickle across rain and dry cycles with an open-source multimeter.",
+                    "Mount the spun copper cymatic water bowl over the piezo transducer tuned to 432Hz and 528Hz for 15-minute seed soaks."
+                ),
+                ecosystemSynergy = "Feeds low-voltage trickle energy to greenhouse telemetry and delivers structured, frequency-primed water into Step #1's electroculture swales.",
+                spokenPorchUpdate = "Milestone #2 logged! Telluric copper coils & 432Hz cymatic spring water are buzzing cleanly!",
+                communityMilestoneMessage = "Bench milestone reached! Paired Stubblefield copper earth rods with a 432Hz cymatic basin — 1.8V ambient reading on the meter!",
+                gestureHeadline = "probes copper earth-coil leads with his brass quartz loupe",
+                visualPhotoPrompt = "Golden-hour workshop bench in pine woods with gleaming hand-wound bare copper electroculture spirals, zinc plates in mineral clay, and a glowing water-filled copper singing bowl rippling in geometric cymatic patterns, no text in image"
             ),
-            "zeus" to CharacterTaskAssignment(
-                id = "default_zeus",
-                characterId = "zeus",
-                taskType = CharacterTaskType.SCOUT_TRENDS_AND_HOOKS,
-                contentTitle = "High-Retention Off-Screen Video Hooks",
-                contentSourceType = "YOUTUBE_VIDEO",
-                contentUrlOrUri = "https://www.youtube.com/watch?v=aircAruvnKk",
-                contentNotes = "Sniff out the sharpest 15-second audience hook and visual curiosity cues."
-            ),
-            "charz_learner" to CharacterTaskAssignment(
-                id = "default_charz",
-                characterId = "charz_learner",
-                taskType = CharacterTaskType.MECHANICS_AND_FREEDOM_CHECK,
-                contentTitle = "Independent Creator Tools, Self-Reliance & Open Workflows",
-                contentSourceType = "YOUTUBE_VIDEO",
-                contentUrlOrUri = "https://www.youtube.com/watch?v=zjkBMFhNj_g",
-                contentNotes = "Break down how new learners can own their tools, skip partisan politics, protect creator freedom/rights, and still have time for a porch jammin' session."
+            RegenerativeCommunityModule(
+                id = "regen_anchor_1",
+                stepNumber = 1,
+                leadCharacterId = "rain_cloud",
+                leadCharacterName = "Rain Cloud",
+                collaboratorNames = listOf("Charz", "Maeve", "Ranger Boone", "Zeus"),
+                pillarCategory = "Electroculture & Copper",
+                title = "Christofleau Copper Sky-Collectors & Keyline Food Forest",
+                blueprintSummary = "Pairs 1920s Justin Christofleau atmospheric copper antennas and Lakhovsky open-loop copper rings with passive rainwater keyline swales, channeling atmospheric charge and basalt paramagnetism directly to young orchard roots.",
+                oldKnowledgeRoot = "Justin Christofleau & Georges Lakhovsky early-1900s electroculture copper antennas paired with keyline permaculture",
+                materialsAndCopperSpecs = "10-AWG bare copper Fibonacci spirals, cedar collector masts, open-loop sapling rings, crushed basalt rock dust",
+                frequencyAndEnergyMetrics = "Atmospheric DC potential gradient + root-zone soil moisture & stem vigor control-bed tracking",
+                sovereignLivingSteps = listOf(
+                    "Wind clockwise bare copper spiral antennas on cedar masts oriented toward the north-south magnetic axis.",
+                    "Place open-loop Lakhovsky copper rings 2 inches above topsoil around half the pawpaw & chestnut guilds, keeping an un-coiled control row.",
+                    "Compare germination speed, leaf Brix readings, and drought resilience weekly in the open community log."
+                ),
+                ecosystemSynergy = "Boosts paramagnetic soil conductivity and pairs with Step #2's 432Hz cymatic water and earth-battery field sensors.",
+                spokenPorchUpdate = "Step #1 is live: copper Fibonacci sky-collectors standing tall over our keyline food forest!",
+                communityMilestoneMessage = "Field milestone #1: Raised the copper Christofleau electroculture spires over the keyline food forest!",
+                gestureHeadline = "coils shining 10-AWG copper Fibonacci spiral along the cedar mast",
+                visualPhotoPrompt = "Golden-hour photograph of gleaming hand-wound copper electroculture spiral antennas on cedar poles rising through lush terraced permaculture beds in misty pine mountains, no text in image"
             )
         )
     }

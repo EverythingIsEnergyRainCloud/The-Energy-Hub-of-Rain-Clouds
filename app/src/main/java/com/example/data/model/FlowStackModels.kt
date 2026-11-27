@@ -342,51 +342,69 @@ enum class CharacterTaskType(
     val shortBadge: String,
     val promptDirective: String
 ) {
-    ANALYZE_VIDEO(
-        displayLabel = "Analyze Video & Takeaways",
-        shortBadge = "Video Analysis",
-        promptDirective = "Break down the assigned video or media content into concrete takeaways, standout moments, and practical creator insights."
+    ADD_SUNO_SONGS(
+        displayLabel = "Add Songs to Suno Player",
+        shortBadge = "Suno Player",
+        promptDirective = "Queue Suno song links or compose playable porch and harvest tracks directly into the Suno player."
     ),
-    COMPILE_RESEARCH_SOURCES(
-        displayLabel = "Compile Saved Links & Files",
-        shortBadge = "Research Compile",
-        promptDirective = "Synthesize the assigned saved video links, transcripts, and research files into a cohesive, source-grounded research brief."
+    CREATE_CUSTOM_PHOTOS(
+        displayLabel = "Create & Display Custom Photos",
+        shortBadge = "Custom Photos",
+        promptDirective = "Generate and display custom NanoBanana 2.1 photos with character art direction and captions."
     ),
-    MECHANICS_AND_FREEDOM_CHECK(
-        displayLabel = "Hands-On Reality & Freedom Check",
-        shortBadge = "Real-World & Rights",
-        promptDirective = "Skip partisan politics completely; evaluate how practical, hands-on, self-reliant, and respectful of individual rights and creator freedom this content really is."
-    ),
-    SCOUT_TRENDS_AND_HOOKS(
-        displayLabel = "Scout Trends & Story Hooks",
-        shortBadge = "Trends & Hooks",
-        promptDirective = "Sniff out emerging audience trends, high-retention opening hooks, and memorable voiceover angles."
-    ),
-    JAM_SESSION_CURATOR(
-        displayLabel = "Soundtrack & Jam Session Vibe",
-        shortBadge = "Jam Session",
-        promptDirective = "Design a musical rhythm, Suno soundtrack direction, BPM groove, and porch jammin' session vibe matching this content."
-    ),
-    WORKFLOW_CODE_TINKER(
-        displayLabel = "Workflow & Automation Blueprint",
-        shortBadge = "Pipeline Tinker",
-        promptDirective = "Map how to automate or wire this content into a clean AI node stack or script."
+    REGENERATIVE_COMMUNITY_BUILDER(
+        displayLabel = "Regenerative & Sovereign Community",
+        shortBadge = "Regen Community",
+        promptDirective = "Self-generate practical regenerative farming, permaculture, off-grid energy, water stewardship, and sovereign living community modules."
     )
 }
 
-data class CharacterTaskAssignment(
+data class CharacterCustomPhoto(
     val id: String,
     val characterId: String,
-    val taskType: CharacterTaskType,
-    val contentTitle: String,
-    val contentSourceType: String, // YOUTUBE_VIDEO, GOOGLE_PHOTO_VIDEO, RESEARCH_VAULT, SUNO_TRACK, WEB_PORTAL
-    val contentUrlOrUri: String,
-    val contentNotes: String,
-    val attachedVaultItemIds: List<String> = emptyList(),
-    val isRunning: Boolean = false,
-    val resultSummary: String = "",
-    val gestureHeadline: String = "",
-    val errorMessage: String? = null
+    val characterName: String,
+    val title: String,
+    val caption: String,
+    val promptUsed: String,
+    val bitmap: Bitmap,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class RegenerativeCommunityModule(
+    val id: String,
+    val stepNumber: Int,
+    val leadCharacterId: String,
+    val leadCharacterName: String,
+    val collaboratorNames: List<String>,
+    val pillarCategory: String,
+    val title: String,
+    val blueprintSummary: String,
+    val oldKnowledgeRoot: String = "",
+    val materialsAndCopperSpecs: String = "",
+    val frequencyAndEnergyMetrics: String = "",
+    val sovereignLivingSteps: List<String>,
+    val ecosystemSynergy: String,
+    val spokenPorchUpdate: String,
+    val communityMilestoneMessage: String = "",
+    val gestureHeadline: String,
+    val visualPhotoPrompt: String,
+    val customPhoto: Bitmap? = null,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class CommunityMilestoneNotification(
+    val id: String,
+    val characterId: String,
+    val characterName: String,
+    val characterRoleBadge: String,
+    val milestoneTitle: String,
+    val experimentDomain: String,
+    val communityMessage: String,
+    val copperAndFrequencySpec: String,
+    val linkedModuleId: String,
+    val stepNumber: Int,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val isRead: Boolean = false
 )
 
 data class CrewResearchCompilationResult(

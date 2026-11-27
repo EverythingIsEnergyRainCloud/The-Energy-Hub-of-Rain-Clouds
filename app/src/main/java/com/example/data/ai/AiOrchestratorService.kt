@@ -5,11 +5,12 @@ import android.util.Log
 import com.example.BuildConfig
 import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.model.AiServiceType
-import com.example.data.model.CharacterTaskAssignment
+import com.example.data.model.CharacterCustomPhoto
 import com.example.data.model.ContentDigest
 import com.example.data.model.CrewResearchCompilationResult
 import com.example.data.model.ExplorerDialogueLine
 import com.example.data.model.NodeRunStatus
+import com.example.data.model.RegenerativeCommunityModule
 import com.example.data.model.ResearchItem
 import com.example.data.model.VideoStoryboardScene
 import com.example.data.model.WorkflowEdgeData
@@ -59,6 +60,15 @@ data class SunoCompositionResult(
     val styleTags: String,
     val recommendedBpm: Int,
     val lyricsAndStructure: String
+)
+
+data class CharacterSunoSongPlan(
+    val trackTitle: String,
+    val styleTags: String,
+    val recommendedBpm: Int,
+    val lyricsAndStructure: String,
+    val spokenPorchIntro: String,
+    val gestureHeadline: String
 )
 
 class AiOrchestratorService {
@@ -198,12 +208,74 @@ class AiOrchestratorService {
         )
     }
 
-    private val characterTaskJsonModel: GenerativeModel by lazy {
+    private val characterSunoCuratorModel: GenerativeModel by lazy {
         val schema = Schema.obj(
             properties = mapOf(
-                "gestureHeadline" to Schema.string("Short expressive in-character action cue under 65 chars (e.g. 'leans over truck fender & circles 3 key video moments')"),
-                "spokenBubble" to Schema.string("1 punchy spoken sentence under 95 chars for the character's live stage speech bubble"),
-                "detailedAnalysis" to Schema.string("Thorough in-character analysis (140-260 words, plain text without markdown asterisks) addressing the assigned task, video/files, and key takeaways")
+                "trackTitle" to Schema.string("Warm, memorable song title for the Suno player"),
+                "styleTags" to Schema.string("Comma-separated Suno style tags (acoustic, folk, lo-fi, roots, instruments, mood)"),
+                "recommendedBpm" to Schema.integer("Tempo in BPM between 74 and 136"),
+                "lyricsAndStructure" to Schema.string("Structured [Intro], [Verse], [Chorus], [Outro] lyrics or instrumental porch jam notes without markdown asterisks"),
+                "spokenPorchIntro" to Schema.string("1 short in-character spoken sentence under 95 chars introducing the song on the porch"),
+                "gestureHeadline" to Schema.string("Short expressive in-character action cue under 65 chars")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
+    private val customPhotoMetaJsonModel: GenerativeModel by lazy {
+        val schema = Schema.obj(
+            properties = mapOf(
+                "photoTitle" to Schema.string("Short evocative photo title under 48 chars"),
+                "characterCaption" to Schema.string("Warm 1-2 sentence in-character caption describing the custom photo (no markdown)"),
+                "expandedImagePrompt" to Schema.string("Rich visual photography/art prompt for gemini-nano-banana-2.1 with lighting, textures, and composition, explicitly specifying no text in image")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        )
+    }
+
+    private val regenerativeCommunityJsonModel: GenerativeModel by lazy {
+        val schema = Schema.obj(
+            properties = mapOf(
+                "pillarCategory" to Schema.enumeration(
+                    listOf(
+                        "Electroculture & Copper",
+                        "Lost & Ambient Energy",
+                        "Sound & Frequency",
+                        "Old Knowledge + New Ideas",
+                        "Sovereign Food & Water"
+                    ),
+                    "Primary free-thinking research and sovereign living pillar"
+                ),
+                "title" to Schema.string("Concrete title of the sovereign living research build under 58 chars"),
+                "collaboratorNames" to Schema.array(
+                    Schema.string(),
+                    "1 to 3 fellow Hot Springs characters collaborating on this experiment"
+                ),
+                "oldKnowledgeRoot" to Schema.string("Old, lost, or partially researched wisdom/pioneer being revived and paired with modern tools (e.g. Christofleau atmospheric collector, Lakhovsky copper oscillator, Schauberger vortex pipe, earth telluric cells, 432Hz/528Hz cymatics)"),
+                "materialsAndCopperSpecs" to Schema.string("Concrete copper coil, spiral antenna, paramagnetic mineral, wooden/clay vessel, or transducer specs under 120 chars"),
+                "frequencyAndEnergyMetrics" to Schema.string("Target vibrational frequency (Hz), ambient mV/micro-amp measurement, vortex pressure, or plant vigor test metric under 120 chars"),
+                "blueprintSummary" to Schema.string("Clear, grounded 3-4 sentence field blueprint combining old forgotten knowledge with modern instrumentation for electroculture, copper coils, ambient energy, or sound frequencies (plain text, no markdown)"),
+                "sovereignLivingSteps" to Schema.array(
+                    Schema.string(),
+                    "3 to 4 practical bench-test, build, and empirical verification steps"
+                ),
+                "ecosystemSynergy" to Schema.string("1-2 sentences explaining how this research module links with existing homestead soil, water, energy, or frequency beds"),
+                "spokenPorchUpdate" to Schema.string("1 natural in-character spoken sentence under 100 chars announcing the research build"),
+                "communityMilestoneMessage" to Schema.string("Warm 1-2 sentence community notification message (under 140 chars) sent to everyone's floating banner when this research milestone is reached"),
+                "gestureHeadline" to Schema.string("Short expressive in-character action cue under 65 chars"),
+                "visualPhotoPrompt" to Schema.string("Detailed daylight or golden-hour Ouachita homestead field-test scene prompt showing copper spirals, coils, sound resonators, or vortex water systems in living nature (no text in image)")
             )
         )
         Firebase.ai.generativeModel(
@@ -695,57 +767,203 @@ class AiOrchestratorService {
         return generateNanoBananaImage(visualPrompt, null)
     }
 
-    // 11. Individual Character Task & Video/Content Assignment Runner
-    suspend fun runCharacterTaskAssignment(
+    // 11A. Character Function 1: Compose & Queue Suno Song for the Porch / Regenerative Community
+    suspend fun composeCharacterSunoSong(
         character: VirtualCharacterProfile,
-        assignment: CharacterTaskAssignment,
-        attachedVaultSources: List<ResearchItem> = emptyList(),
-        keyframes: List<Bitmap> = emptyList()
-    ): Triple<String, String, String> {
-        val vaultContext = if (attachedVaultSources.isEmpty()) {
-            ""
-        } else {
-            "\nSaved Research Vault Video Links & Files Attached for ${character.displayName}:\n" +
-                attachedVaultSources.mapIndexed { idx, item ->
-                    "[Source ${idx + 1}: ${item.title} (${item.sourceType}) — ${item.urlOrUri}]\n${item.notesOrTranscript.take(1500)}"
-                }.joinToString("\n\n")
+        vibeOrTopic: String,
+        communityContextSummary: String
+    ): CharacterSunoSongPlan {
+        val direction = vibeOrTopic.trim().ifBlank {
+            "Porch harvest acoustic & lo-fi groove celebrating regenerative soil, clean spring water, hands-on craft, and sovereign living in the Ouachita hills"
         }
+        val prompt = """
+            You are ${character.displayName} (${character.hometownRole}) from our Hot Springs, Arkansas forest-homestead crew.
+            Character Persona: ${character.aiPersonaBio}
+            Current Regenerative Community Context: $communityContextSummary
+
+            Compose a fresh song to add directly into our live Suno Music Player!
+            Requested Song Vibe / Theme: $direction
+
+            Keep it uplifting, grounded, musical, and completely free of partisan politics.
+            Return JSON with trackTitle, styleTags, recommendedBpm, lyricsAndStructure, spokenPorchIntro, and gestureHeadline.
+        """.trimIndent()
 
         val response = withTimeout(60_000L) {
-            characterTaskJsonModel.generateContent(
-                content {
-                    keyframes.take(4).forEach { bmp -> image(bmp) }
-                    text(
-                        """
-                        You are roleplaying as ${character.displayName} (${character.hometownRole}) from FlowStack's Hot Springs, Arkansas forest-porch crew!
-                        Character Persona & Voice: ${character.aiPersonaBio}
-                        Physical & Style Context: ${character.physicalSpecSummary}
-
-                        You have been given your own dedicated studio assignment:
-                        - Assigned Task: ${assignment.taskType.displayLabel}
-                        - Task Goal: ${assignment.taskType.promptDirective}
-                        - Assigned Video / Resource Title: ${assignment.contentTitle} (${assignment.contentSourceType})
-                        - Link / URI: ${assignment.contentUrlOrUri}
-                        - Video Notes / Transcript / Context:
-                        ${assignment.contentNotes.take(3500)}
-                        $vaultContext
-
-                        Stay authentic to ${character.displayName}'s personality and expertise while delivering genuinely useful, concrete analysis of this specific video/content!
-                        Return JSON with gestureHeadline, spokenBubble, and detailedAnalysis (plain text, zero markdown asterisks).
-                        """.trimIndent()
-                    )
-                }
-            )
+            characterSunoCuratorModel.generateContent(prompt)
         }
-        val raw = response.text ?: throw IllegalStateException("${character.displayName} returned an empty response.")
+        val raw = response.text ?: throw IllegalStateException("${character.displayName} returned an empty song composition.")
         val json = JSONObject(raw)
-        val gesture = json.optString("gestureHeadline", "inspects '${assignment.contentTitle}' closely")
-        val bubble = json.optString("spokenBubble", "Finished analyzing '${assignment.contentTitle.take(28)}'!")
-        val analysis = json.optString("detailedAnalysis").trim()
-        if (analysis.isBlank()) {
-            throw IllegalStateException("${character.displayName} could not complete analysis.")
+        return CharacterSunoSongPlan(
+            trackTitle = json.optString("trackTitle", "${character.displayName}'s Porch Jam").trim(),
+            styleTags = json.optString("styleTags", "organic acoustic folk, warm upright bass, Ouachita porch groove").trim(),
+            recommendedBpm = json.optInt("recommendedBpm", 94).coerceIn(72, 140),
+            lyricsAndStructure = json.optString("lyricsAndStructure", "[Intro]\nWarm acoustic guitar & creekside breeze").trim(),
+            spokenPorchIntro = json.optString("spokenPorchIntro", "Queued a fresh track onto the Suno deck for everybody!").trim(),
+            gestureHeadline = json.optString("gestureHeadline", "drops a fresh track into the Suno queue").trim()
+        )
+    }
+
+    // 11B. Character Function 2: Create & Display Custom Photos (NanoBanana 2.1)
+    suspend fun createCharacterCustomPhoto(
+        character: VirtualCharacterProfile,
+        userPrompt: String,
+        includeCharacterInScene: Boolean,
+        characterWardrobe: String,
+        referenceBitmap: Bitmap? = null
+    ): CharacterCustomPhoto {
+        val cleanSubject = userPrompt.trim().ifBlank {
+            "Sunlit Ouachita terraced permaculture garden, rainwater cedar cistern, solar greenhouse, and cozy timber porch"
         }
-        return Triple(gesture, bubble, analysis)
+        val characterAppearanceDirective = if (includeCharacterInScene) {
+            "Include ${character.displayName} (${character.hometownRole}; physical specs: ${character.physicalSpecSummary}; outfit: $characterWardrobe) naturally in the scene."
+        } else {
+            "Focus purely on the requested custom photo subject through ${character.displayName}'s artistic eye (do not force a portrait if not requested)."
+        }
+
+        val metaPrompt = """
+            You are ${character.displayName} (${character.hometownRole}): ${character.aiPersonaBio}
+            You are art-directing and capturing a custom photo to display in our studio gallery.
+            Creator's Photo Request: $cleanSubject
+            Scene Casting Rule: $characterAppearanceDirective
+            ${if (referenceBitmap != null) "Note: A reference image is attached and will be transformed/styled according to this prompt." else ""}
+
+            Return JSON with photoTitle, characterCaption, and expandedImagePrompt (vivid lighting, natural textures, crisp framing, strictly NO text or watermarks in image).
+        """.trimIndent()
+
+        val metaResponse = withTimeout(60_000L) {
+            customPhotoMetaJsonModel.generateContent(metaPrompt)
+        }
+        val metaRaw = metaResponse.text ?: throw IllegalStateException("Could not prepare custom photo art direction.")
+        val metaJson = JSONObject(metaRaw)
+        val title = metaJson.optString("photoTitle", cleanSubject.take(40)).trim()
+        val caption = metaJson.optString("characterCaption", "Captured fresh from the porch by ${character.displayName}.").trim()
+        val expandedVisualPrompt = metaJson.optString(
+            "expandedImagePrompt",
+            "$cleanSubject. $characterAppearanceDirective Natural golden-hour light, rich organic detail, no text in image."
+        ).trim()
+
+        val bitmap = generateNanoBananaImage(
+            expandedVisualPrompt,
+            referenceBitmap
+        )
+
+        return CharacterCustomPhoto(
+            id = "photo_${System.currentTimeMillis()}_${character.id}",
+            characterId = character.id,
+            characterName = character.displayName,
+            title = title,
+            caption = caption,
+            promptUsed = cleanSubject,
+            bitmap = bitmap
+        )
+    }
+
+    // 11C. Character Function 3: Self-Generative Regenerative Farming & Sovereign Living Community Builder
+    suspend fun selfGenerateRegenerativeCommunityModule(
+        leadCharacter: VirtualCharacterProfile,
+        stageCrew: List<VirtualCharacterProfile>,
+        existingModules: List<RegenerativeCommunityModule>,
+        optionalSeedDirection: String = ""
+    ): RegenerativeCommunityModule {
+        val nextStepNumber = (existingModules.maxOfOrNull { it.stepNumber } ?: 0) + 1
+        val existingBlueprintDigest = if (existingModules.isEmpty()) {
+            "Foundational Stage: No modules built yet—design the anchor permaculture, water, or off-grid energy cornerstone!"
+        } else {
+            existingModules.take(8).reversed().joinToString("\n") { mod ->
+                "- Step #${mod.stepNumber} [${mod.pillarCategory}] '${mod.title}' (Lead: ${mod.leadCharacterName}): ${mod.blueprintSummary.take(180)}"
+            }
+        }
+        val crewRoster = stageCrew
+            .filter { it.id != leadCharacter.id }
+            .ifEmpty { listOf(HotSpringsTownCast.rainCloud, HotSpringsTownCast.charz, HotSpringsTownCast.maeveHolloway) }
+            .joinToString("\n") { "- ${it.displayName} (${it.hometownRole}): ${it.communityContext}" }
+
+        val prompt = """
+            You are ${leadCharacter.displayName} (${leadCharacter.hometownRole}), autonomously co-designing Step #$nextStepNumber of a free-thinking Sovereign Living & Regenerative Research Community nestled in the Ouachita pine hills & thermal springs valley!
+            Your Persona & Skills: ${leadCharacter.aiPersonaBio}
+            Fellow Neighbors Available to Collaborate:
+            $crewRoster
+
+            Existing Sovereign Living Research Builds Already Completed (DO NOT repeat these—self-generate the smartest NEXT complementary research milestone that pairs old forgotten wisdom with new tools!):
+            $existingBlueprintDigest
+            ${if (optionalSeedDirection.isNotBlank()) "\nOptional Creator Research Seed to Test: ${optionalSeedDirection.trim()}" else "\nSelf-Generative Mode: Autonomously choose a bold, testable next research milestone bridging old knowledge and new ideas!"}
+
+            Core Research Charter (STRICT):
+            - Free Thinking & Open Empirical Curiosity: Never dismiss historical or partially researched ideas due to institutional dogma; test and measure them hands-on with clarity, notebooks, and open-source meters.
+            - Bridge Old Knowledge with New Ideas: Combine ancient/forgotten agricultural, hydraulic, acoustic, and mineral practices with modern open-source sensors, voltage loggers, and solar/capacitor storage.
+            - Electroculture & Copper Engineering: Spiral copper antennas (Christofleau collectors), Lakhovsky multi-wave open-loop copper rings around saplings, Fibonacci copper cones packed with paramagnetic basalt/quartz dust, and copper-zinc telluric earth batteries.
+            - Lost, Partially Researched & Abandoned Free/Ambient Energy Technologies: Grounded bench-scale builds & field trials—telluric earth-current arrays, elevated copper atmospheric ion collectors + capacitor banks, Viktor Schauberger copper vortex water-implosion pipes, trompe hydraulic air-water compressors, and passive thermal-differential harvesters.
+            - Sound & Vibrational Frequencies: 432Hz / 528Hz / Schumann 7.83Hz cymatic water-structuring basins, acoustic seed-priming cabinets (measuring germination rate deltas), copper wind-chimes/flutes tuned for greenhouse plant resonance, and harmonic soil-microbe acoustics.
+            - Zero partisan politics; keep every experiment constructive, safe, empirical, and empowering for sovereign living.
+            - Return raw JSON matching the schema.
+        """.trimIndent()
+
+        val response = withTimeout(60_000L) {
+            regenerativeCommunityJsonModel.generateContent(prompt)
+        }
+        val raw = response.text ?: throw IllegalStateException("${leadCharacter.displayName} returned an empty community blueprint.")
+        val json = JSONObject(raw)
+
+        val collaboratorsArr = json.optJSONArray("collaboratorNames") ?: JSONArray()
+        val collaborators = (0 until collaboratorsArr.length())
+            .mapNotNull { collaboratorsArr.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+            .ifEmpty { listOf(HotSpringsTownCast.rainCloud.displayName) }
+
+        val stepsArr = json.optJSONArray("sovereignLivingSteps") ?: JSONArray()
+        val steps = (0 until stepsArr.length())
+            .mapNotNull { stepsArr.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+
+        val pillar = json.optString("pillarCategory", "Electroculture & Copper").trim()
+        val title = json.optString("title", "Copper Spiral Electroculture & Vortex Trial").trim()
+        val summary = json.optString("blueprintSummary").trim()
+        if (summary.isBlank()) {
+            throw IllegalStateException("Community blueprint summary was empty.")
+        }
+        val oldRoot = json.optString("oldKnowledgeRoot", "Early 20th-century atmospheric & telluric field trials paired with modern logging").trim()
+        val copperSpecs = json.optString("materialsAndCopperSpecs", "10-AWG bare annealed copper spiral, paramagnetic basalt dust, cedar mast").trim()
+        val freqMetrics = json.optString("frequencyAndEnergyMetrics", "432 Hz / 528 Hz acoustic priming + mV soil-potential log").trim()
+        val milestoneMsg = json.optString(
+            "communityMilestoneMessage",
+            "Milestone #$nextStepNumber reached! Built $title ($copperSpecs) — ready for field logs!"
+        ).trim()
+
+        return RegenerativeCommunityModule(
+            id = "regen_${System.currentTimeMillis()}_${leadCharacter.id}",
+            stepNumber = nextStepNumber,
+            leadCharacterId = leadCharacter.id,
+            leadCharacterName = leadCharacter.displayName,
+            collaboratorNames = collaborators,
+            pillarCategory = pillar,
+            title = title,
+            blueprintSummary = summary,
+            oldKnowledgeRoot = oldRoot,
+            materialsAndCopperSpecs = copperSpecs,
+            frequencyAndEnergyMetrics = freqMetrics,
+            sovereignLivingSteps = steps.ifEmpty {
+                listOf(
+                    "Wind bare annealed copper conductor cleanly without kinks and verify continuity.",
+                    "Anchor into paramagnetic basalt-enriched living soil or spring-water flow.",
+                    "Log baseline vs. treated yield, millivolts, or germination timing in an open notebook."
+                )
+            },
+            ecosystemSynergy = json.optString(
+                "ecosystemSynergy",
+                "Feeds structured mineral water, ambient micro-currents, and healthy root resonance into adjacent beds."
+            ).trim(),
+            spokenPorchUpdate = json.optString(
+                "spokenPorchUpdate",
+                "Milestone #$nextStepNumber ready: $title is live on the land!"
+            ).trim(),
+            communityMilestoneMessage = milestoneMsg,
+            gestureHeadline = json.optString(
+                "gestureHeadline",
+                "calibrates glowing copper spiral beside the frequency resonator"
+            ).trim(),
+            visualPhotoPrompt = json.optString(
+                "visualPhotoPrompt",
+                "Warm golden-hour photograph of $title in an Ouachita mountain sovereign homestead, gleaming hand-wound copper electroculture spirals, quartz stones, vortex spring water, acoustic chimes, no text in image"
+            ).trim()
+        )
     }
 
     // 12. Multi-Character Research Compilation from Saved Video Links & Files

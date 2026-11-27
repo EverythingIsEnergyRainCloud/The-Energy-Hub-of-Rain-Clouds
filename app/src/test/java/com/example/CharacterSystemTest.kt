@@ -3,12 +3,16 @@ package com.example
 import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.accounts.ConnectedAccountsState
 import com.example.data.accounts.CustomConnectedAccount
+import com.example.data.model.CharacterTaskType
+import com.example.data.model.CommunityMilestoneNotification
+import com.example.data.model.RegenerativeCommunityModule
 import com.example.media.SunoLinkParser
 import com.example.ui.characters.CharacterMood
 import com.example.ui.characters.CharacterPose
 import com.example.ui.characters.HotSpringsTownCast
 import com.example.ui.characters.UiAnchorZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -16,6 +20,59 @@ import org.junit.Test
 import kotlin.random.Random
 
 class CharacterSystemTest {
+
+    @Test
+    fun characterTasksAreSimplifiedToOnlyThreeCoreFunctions() {
+        val modes = CharacterTaskType.entries
+        assertEquals(3, modes.size)
+        assertEquals(
+            listOf(
+                CharacterTaskType.ADD_SUNO_SONGS,
+                CharacterTaskType.CREATE_CUSTOM_PHOTOS,
+                CharacterTaskType.REGENERATIVE_COMMUNITY_BUILDER
+            ),
+            modes
+        )
+
+        val module = RegenerativeCommunityModule(
+            id = "regen_test_1",
+            stepNumber = 1,
+            leadCharacterId = HotSpringsTownCast.silasCreekmore.id,
+            leadCharacterName = HotSpringsTownCast.silasCreekmore.displayName,
+            collaboratorNames = listOf("Rain Cloud", "Charz"),
+            pillarCategory = "Electroculture & Copper",
+            title = "Christofleau Copper Spiral & 432Hz Cymatic Basin",
+            blueprintSummary = "Tests spiral bare copper atmospheric collectors alongside 432Hz water resonance.",
+            oldKnowledgeRoot = "Justin Christofleau atmospheric antennas paired with modern voltage logging",
+            materialsAndCopperSpecs = "10-AWG bare copper Fibonacci spiral + zinc plate",
+            frequencyAndEnergyMetrics = "432Hz cymatic basin + 1.8V earth potential",
+            sovereignLivingSteps = listOf("Wind clockwise copper coil", "Measure mV differential"),
+            ecosystemSynergy = "Feeds structured spring water to electroculture swales.",
+            spokenPorchUpdate = "Copper spiral milestone logged!",
+            communityMilestoneMessage = "Milestone #1 reached: Copper spiral & 432Hz basin active!",
+            gestureHeadline = "calibrates copper coil",
+            visualPhotoPrompt = "Copper electroculture spiral in pine homestead"
+        )
+        assertEquals("Silas", module.leadCharacterName)
+        assertEquals(1, module.stepNumber)
+        assertTrue(module.materialsAndCopperSpecs.contains("copper", ignoreCase = true))
+        assertTrue(module.frequencyAndEnergyMetrics.contains("432Hz"))
+
+        val notif = CommunityMilestoneNotification(
+            id = "cmsg_test_1",
+            characterId = module.leadCharacterId,
+            characterName = module.leadCharacterName,
+            characterRoleBadge = "Quartz Tinker",
+            milestoneTitle = "Milestone #1: ${module.title}",
+            experimentDomain = module.pillarCategory,
+            communityMessage = module.communityMilestoneMessage,
+            copperAndFrequencySpec = module.materialsAndCopperSpecs,
+            linkedModuleId = module.id,
+            stepNumber = module.stepNumber
+        )
+        assertFalse(notif.isRead)
+        assertTrue(notif.communityMessage.contains("432Hz"))
+    }
 
     @Test
     fun rainCloudZeusAndCharzSpecsAndHotSpringsCastAreConfigured() {

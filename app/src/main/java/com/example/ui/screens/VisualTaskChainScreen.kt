@@ -144,7 +144,11 @@ fun VisualTaskChainPane(
     val latestCompilation by viewModel.latestCrewCompilation.collectAsStateWithLifecycle()
     val researchItemsState by viewModel.researchItems.collectAsStateWithLifecycle()
     val youtubeVideos by viewModel.youtubeVideos.collectAsStateWithLifecycle()
-    val charAssignments by viewModel.characterAssignments.collectAsStateWithLifecycle()
+    val communityModules by viewModel.communityModules.collectAsStateWithLifecycle()
+    val communityBuildState by viewModel.communityBuildState.collectAsStateWithLifecycle()
+    val isAutoEvolving by viewModel.isAutoEvolvingCommunity.collectAsStateWithLifecycle()
+    val characterPhotos by viewModel.characterCustomPhotos.collectAsStateWithLifecycle()
+    val sunoTracks by viewModel.sunoTracks.collectAsStateWithLifecycle()
 
     // Drag-and-drop state: supports BOTH drag-to-reorder AND drag-onto-card-to-chain!
     var draggingNodeId by remember { mutableStateOf<String?>(null) }
@@ -160,7 +164,8 @@ fun VisualTaskChainPane(
     var insertAfterNodeId by remember { mutableStateOf<String?>(null) }
 
     val activeWorkflowMonitors = remember(
-        workflowName, nodes.size, edges.size, runState, overloadState, researchTaskState, charAssignments
+        workflowName, nodes.size, edges.size, runState, overloadState,
+        communityModules.size, communityBuildState, isAutoEvolving, characterPhotos.size, sunoTracks.size
     ) {
         buildList {
             add(
@@ -193,19 +198,17 @@ fun VisualTaskChainPane(
                     accent = SignalAmber
                 )
             )
-            val runningChars = charAssignments.values.count { it.isRunning }
             add(
                 LiveWorkflowMonitorItem(
                     id = "wf_crew",
-                    title = "Crew Research & Video Tasks",
-                    serviceBadge = "${charAssignments.size} Assigned",
+                    title = "Crew: Suno • Photos • Regen Community",
+                    serviceBadge = "${communityModules.size} Builds • ${characterPhotos.size} Photos • ${sunoTracks.size} Songs",
                     statusLabel = when {
-                        researchTaskState is TaskUiState.Running -> (researchTaskState as TaskUiState.Running).stepMessage
-                        runningChars > 0 -> "$runningChars Character(s) Analyzing..."
-                        latestCompilation != null -> "Compiled (${latestCompilation!!.sourceCount} Sources)"
-                        else -> "Ready to Compile"
+                        communityBuildState is TaskUiState.Running -> (communityBuildState as TaskUiState.Running).stepMessage
+                        isAutoEvolving -> "Auto-Evolving Sovereign Community..."
+                        else -> "Step #${communityModules.firstOrNull()?.stepNumber ?: 1} Active"
                     },
-                    isRunning = researchTaskState is TaskUiState.Running || runningChars > 0,
+                    isRunning = communityBuildState is TaskUiState.Running || isAutoEvolving,
                     accent = MintSuccess
                 )
             )

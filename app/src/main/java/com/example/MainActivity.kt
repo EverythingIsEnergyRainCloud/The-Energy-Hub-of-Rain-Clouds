@@ -23,11 +23,14 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -64,11 +68,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.config.configureAppCheck
 import com.example.data.accounts.AccountConnectionsManager
+import com.example.data.model.CharacterTaskType
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.characters.InteractiveCharacterStageDock
 import com.example.ui.screens.CommunityHubScreen
+import com.example.ui.screens.CommunityMessagesHistoryDialog
 import com.example.ui.screens.ConnectedAccountsSheet
+import com.example.ui.screens.FloatingCommunityMilestoneOverlay
 import com.example.ui.screens.MediaAndToolsScreen
 import com.example.ui.screens.OverloadAgentScreen
 import com.example.ui.screens.VirtualExplorerScreen
@@ -165,12 +172,18 @@ private fun MainStudioShell(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showConnectedAccountsSheet by rememberSaveable { mutableStateOf(false) }
+    var showCommunityMessagesDialog by rememberSaveable { mutableStateOf(false) }
     var requestedMediaLabSubTab by rememberSaveable { mutableIntStateOf(-1) }
 
     val explorerDialogue by studioViewModel.explorerDialogue.collectAsStateWithLifecycle()
     val stageCast by studioViewModel.stageCast.collectAsStateWithLifecycle()
     val djGrooveActive by studioViewModel.djGrooveActive.collectAsStateWithLifecycle()
     val activeUiZone by studioViewModel.activeUiZone.collectAsStateWithLifecycle()
+    val floatingCommunityMessage by studioViewModel.floatingCommunityMessage.collectAsStateWithLifecycle()
+    val communityMessageHistory by studioViewModel.communityMessageHistory.collectAsStateWithLifecycle()
+    val unreadCommunityCount = remember(communityMessageHistory) {
+        communityMessageHistory.count { !it.isRead }
+    }
 
     if (selectedTab != 0) {
         BackHandler {
@@ -205,6 +218,23 @@ private fun MainStudioShell(
                         )
                     },
                     actions = {
+                        IconButton(
+                            onClick = { showCommunityMessagesDialog = true },
+                            modifier = Modifier.testTag("community_messages_inbox_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadCommunityCount > 0) {
+                                        Badge { Text(unreadCommunityCount.toString()) }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NotificationsActive,
+                                    contentDescription = "Community milestone messages"
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 requestedMediaLabSubTab = 5
@@ -390,10 +420,37 @@ private fun MainStudioShell(
             }
         }
 
+        FloatingCommunityMilestoneOverlay(
+            notification = floatingCommunityMessage,
+            onOpenMilestone = { msg ->
+                studioViewModel.dismissFloatingCommunityMessage(markRead = true)
+                studioViewModel.selectCharacterTaskMode(CharacterTaskType.REGENERATIVE_COMMUNITY_BUILDER)
+                selectedTab = 3
+                studioViewModel.onWorkspaceTabSelected(3)
+            },
+            onDismiss = { studioViewModel.dismissFloatingCommunityMessage(markRead = true) },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         if (showConnectedAccountsSheet) {
             ConnectedAccountsSheet(
                 viewModel = studioViewModel,
                 onDismiss = { showConnectedAccountsSheet = false }
+            )
+        }
+
+        if (showCommunityMessagesDialog) {
+            CommunityMessagesHistoryDialog(
+                messages = communityMessageHistory,
+                onDismiss = { showCommunityMessagesDialog = false },
+                onMarkAllRead = { studioViewModel.markAllCommunityMessagesRead() },
+                onSelectMessage = { msg ->
+                    studioViewModel.markCommunityMessageRead(msg.id)
+                    showCommunityMessagesDialog = false
+                    studioViewModel.selectCharacterTaskMode(CharacterTaskType.REGENERATIVE_COMMUNITY_BUILDER)
+                    selectedTab = 3
+                    studioViewModel.onWorkspaceTabSelected(3)
+                }
             )
         }
     }
