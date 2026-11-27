@@ -156,7 +156,71 @@ class FlowStackRepositoryRuleTest : FirestoreEmulatorTestBase() {
     }
 
     @Test
+    fun researchVaultAndServiceConnectionQuotaSync_enforcesOwnerOnlyRules() = runBlocking {
+        val aliceUid = signInTestUser("vault_alice_${UUID.randomUUID()}@test.com")
+        val repo = FlowStackRepository(firestore)
+
+        val itemId = withTimeout(DEFAULT_TIMEOUT_MS) {
+            repo.saveResearchItem(
+                existingId = null,
+                title = "Charz Garage & Creator Freedom Research Video",
+                sourceType = "YOUTUBE_VIDEO",
+                urlOrUri = "https://www.youtube.com/watch?v=zjkBMFhNj_g",
+                notesOrTranscript = "Saved video link for crew research compilation.",
+                tags = listOf("youtube", "research")
+            )
+        }
+        assertTrue(itemId.isNotEmpty())
+
+        val syncPayload = mapOf(
+            "geminiTier" to "Spark / Blaze Active",
+            "geminiUsed" to 12L,
+            "geminiLimit" to 1500L,
+            "youtubeChannelTitle" to "Rainy Clouds Channel",
+            "youtubeTier" to "YouTube Data v3 (10k/day)",
+            "youtubeUsed" to 210L,
+            "youtubeLimit" to 10000L,
+            "claudeLabel" to "Claude Pro",
+            "claudeTier" to "Anthropic Tier 2",
+            "claudeUsed" to 9L,
+            "claudeLimit" to 1000L,
+            "sunoHandle" to "@charzjam",
+            "sunoTier" to "Suno Pro (2,500 Credits)",
+            "sunoUsed" to 50L,
+            "sunoLimit" to 2500L,
+            "sesameHandle" to "@maya",
+            "sesameTier" to "Sesame Voice Studio",
+            "sesameUsed" to 5L,
+            "sesameLimit" to 500L,
+            "connectedProviders" to listOf("Gemini", "YouTube", "Claude", "Suno")
+        )
+        withTimeout(DEFAULT_TIMEOUT_MS) {
+            repo.upsertServiceConnectionSync(syncPayload)
+        }
+
+        val syncedDoc = withTimeout(FLOW_TIMEOUT_MS) {
+            repo.observeServiceConnectionSync(aliceUid).first { it != null }
+        }
+        assertNotNull(syncedDoc)
+        assertEquals(210L, syncedDoc!!.youtubeUsed)
+
+        // Bob must be blocked from reading Alice's service_connections doc
+        signInTestUser("vault_bob_${UUID.randomUUID()}@test.com")
+        try {
+            withTimeout(FLOW_TIMEOUT_MS) {
+                repo.observeServiceConnectionSync(aliceUid).first()
+            }
+            fail("Expected PERMISSION_DENIED when Bob reads Alice's service_connections")
+        } catch (e: Exception) {
+            val fsEx = e.unwrapFirestoreException()
+            assertNotNull(fsEx)
+            assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, fsEx!!.code)
+        }
+    }
+
+    @Test
     fun unauthenticatedCaller_rejectedWithPermissionDenied() = runBlocking {
+        assumeEmulatorRunning()
         auth.signOut()
         val repo = FlowStackRepository(firestore)
 

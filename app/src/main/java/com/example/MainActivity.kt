@@ -18,9 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoAwesomeMotion
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import androidx.compose.material.icons.outlined.Explore
@@ -54,15 +56,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.config.configureAppCheck
+import com.example.data.accounts.AccountConnectionsManager
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.characters.InteractiveCharacterStageDock
 import com.example.ui.screens.CommunityHubScreen
+import com.example.ui.screens.ConnectedAccountsSheet
 import com.example.ui.screens.MediaAndToolsScreen
 import com.example.ui.screens.OverloadAgentScreen
 import com.example.ui.screens.VirtualExplorerScreen
@@ -153,7 +159,14 @@ private fun MainStudioShell(
         factory = StudioViewModel.provideFactory(userId, userName)
     )
 
+    LaunchedEffect(userId) {
+        AccountConnectionsManager.ensureInitialized(context)
+    }
+
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showConnectedAccountsSheet by rememberSaveable { mutableStateOf(false) }
+    var requestedMediaLabSubTab by rememberSaveable { mutableIntStateOf(-1) }
+
     val explorerDialogue by studioViewModel.explorerDialogue.collectAsStateWithLifecycle()
     val stageCast by studioViewModel.stageCast.collectAsStateWithLifecycle()
     val djGrooveActive by studioViewModel.djGrooveActive.collectAsStateWithLifecycle()
@@ -185,11 +198,35 @@ private fun MainStudioShell(
                 TopAppBar(
                     title = {
                         Text(
-                            text = "FlowStack • $userName",
-                            style = MaterialTheme.typography.titleMedium
+                            text = "${stringResource(R.string.app_name)} • $userName",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     actions = {
+                        IconButton(
+                            onClick = {
+                                requestedMediaLabSubTab = 5
+                                selectedTab = 2
+                                studioViewModel.onWorkspaceTabSelected(2)
+                            },
+                            modifier = Modifier.testTag("top_research_vault_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bookmarks,
+                                contentDescription = stringResource(R.string.research_vault)
+                            )
+                        }
+                        IconButton(
+                            onClick = { showConnectedAccountsSheet = true },
+                            modifier = Modifier.testTag("connected_accounts_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ManageAccounts,
+                                contentDescription = stringResource(R.string.connected_accounts)
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 signOut(
@@ -269,22 +306,46 @@ private fun MainStudioShell(
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f)) {
+                        val openVaultShortcut = {
+                            requestedMediaLabSubTab = 5
+                            selectedTab = 2
+                            studioViewModel.onWorkspaceTabSelected(2)
+                        }
+                        val jumpToTaskChainShortcut = {
+                            selectedTab = 0
+                            studioViewModel.onWorkspaceTabSelected(0)
+                        }
                         when (selectedTab) {
-                            0 -> WorkflowCanvasScreen(viewModel = studioViewModel)
+                            0 -> WorkflowCanvasScreen(
+                                viewModel = studioViewModel,
+                                onOpenAccountsSheet = { showConnectedAccountsSheet = true },
+                                onOpenResearchVault = openVaultShortcut
+                            )
                             1 -> OverloadAgentScreen(
                                 viewModel = studioViewModel,
                                 onNavigateToCommunity = {
                                     selectedTab = 4
                                     studioViewModel.onWorkspaceTabSelected(4)
-                                }
+                                },
+                                onOpenAccountsSheet = { showConnectedAccountsSheet = true },
+                                onOpenResearchVault = openVaultShortcut,
+                                onJumpToTaskChain = jumpToTaskChainShortcut
                             )
-                            2 -> MediaAndToolsScreen(viewModel = studioViewModel)
+                            2 -> MediaAndToolsScreen(
+                                viewModel = studioViewModel,
+                                initialSubTab = requestedMediaLabSubTab,
+                                onConsumedInitialSubTab = { requestedMediaLabSubTab = -1 },
+                                onOpenAccountsSheet = { showConnectedAccountsSheet = true },
+                                onJumpToTaskChain = jumpToTaskChainShortcut
+                            )
                             3 -> VirtualExplorerScreen(
                                 viewModel = studioViewModel,
                                 onJumpToPlatformTab = { targetTab ->
                                     selectedTab = targetTab
                                     studioViewModel.onWorkspaceTabSelected(targetTab)
-                                }
+                                },
+                                onOpenAccountsSheet = { showConnectedAccountsSheet = true },
+                                onOpenResearchVault = openVaultShortcut
                             )
                             4 -> CommunityHubScreen(
                                 viewModel = studioViewModel,
@@ -327,6 +388,13 @@ private fun MainStudioShell(
                     }
                 }
             }
+        }
+
+        if (showConnectedAccountsSheet) {
+            ConnectedAccountsSheet(
+                viewModel = studioViewModel,
+                onDismiss = { showConnectedAccountsSheet = false }
+            )
         }
     }
 }

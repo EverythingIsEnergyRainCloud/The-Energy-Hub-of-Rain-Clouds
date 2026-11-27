@@ -33,6 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Checkroom
@@ -105,11 +108,19 @@ private val ZEUS_GEAR_PRESETS = listOf(
     "LG Porch Hoodie" to "LG cozy heather-slate dog hoodie with glowing waveform patch, translating collar badge, med-lg paws"
 )
 
+private val CHARZ_OUTFIT_PRESETS = listOf(
+    "Plaid Flannel (Shirt M, Pants 34)" to "Shirt M navy-blue & rust-red plaid button-up flannel, Size 34 dark indigo jeans, sunglasses on head",
+    "Burnt-Orange Crewneck (Shirt M, Pants 34)" to "Shirt M burnt-orange fleece crewneck sweater, Size 34 dark indigo jeans, sunglasses perched on wavy hair",
+    "Garage & Trail Fit (Shirt M, Pants 34)" to "Shirt M rolled-sleeve mechanic plaid flannel, Size 34 rugged trail jeans, 9/16\" wrench, sunglasses on head"
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VirtualExplorerScreen(
     viewModel: StudioViewModel,
-    onJumpToPlatformTab: (Int) -> Unit
+    onJumpToPlatformTab: (Int) -> Unit,
+    onOpenAccountsSheet: () -> Unit = {},
+    onOpenResearchVault: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,6 +128,7 @@ fun VirtualExplorerScreen(
     val activeStop by viewModel.activeExplorerStop.collectAsStateWithLifecycle()
     val rainOutfit by viewModel.rainOutfit.collectAsStateWithLifecycle()
     val zeusGear by viewModel.zeusGear.collectAsStateWithLifecycle()
+    val charzOutfit by viewModel.charzOutfit.collectAsStateWithLifecycle()
     val dialogue by viewModel.explorerDialogue.collectAsStateWithLifecycle()
     val taskState by viewModel.explorerTaskState.collectAsStateWithLifecycle()
     val postcardBitmap by viewModel.explorerPostcardBitmap.collectAsStateWithLifecycle()
@@ -328,10 +340,44 @@ fun VirtualExplorerScreen(
                                     )
                                 }
                             }
+
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Build, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "CHARZ • New Learner • Shirt M • Pants 34 • Full Beard & Sunglasses on Head",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MintSuccess
+                                )
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CHARZ_OUTFIT_PRESETS.forEach { (label, fullDesc) ->
+                                    FilterChip(
+                                        selected = charzOutfit == fullDesc,
+                                        onClick = { viewModel.updateCharzOutfit(fullDesc) },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("charz_outfit_chip_${label.take(8).lowercase().replace(" ", "_")}")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // 1B. Multi-Character Independent Video & Content Task Assignment Board
+        item {
+            CharacterTaskBoardCard(
+                viewModel = viewModel,
+                onSpeakCharacterText = { profile, text ->
+                    if (ttsReady && text.isNotBlank()) {
+                        speakingCharacterId = profile.id
+                        tts.setPitch(profile.ttsPitch)
+                        tts.setSpeechRate(profile.ttsRate)
+                        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "task_${profile.id}")
+                    }
+                }
+            )
         }
 
         // 2. Portal Selector: Websites & FlowStack Workspaces
@@ -525,6 +571,41 @@ fun VirtualExplorerScreen(
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Have Rain Cloud, Zeus & Town Crew Discuss Workspace")
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val title = livePageTitle.ifBlank { activeStop.title }
+                                val notes = if (activeStop.isExternalWebsite) {
+                                    livePageExtract.ifBlank { activeStop.description }
+                                } else {
+                                    viewModel.buildPlatformWorkspaceSnapshot(activeStop.urlOrWorkspaceKey)
+                                }
+                                viewModel.saveItemToResearchVault(
+                                    title = title,
+                                    sourceType = "VIDEO_LINK",
+                                    urlOrUri = activeStop.urlOrWorkspaceKey,
+                                    notesOrTranscript = notes,
+                                    tags = listOf("explorer", "portal")
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("explorer_save_portal_to_vault_button")
+                        ) {
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save to Research Vault")
+                        }
+                        FilledTonalButton(
+                            onClick = onOpenResearchVault,
+                            modifier = Modifier.testTag("explorer_open_vault_button")
+                        ) {
+                            Icon(Icons.Default.Bookmarks, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Research Vault")
                         }
                     }
                 }

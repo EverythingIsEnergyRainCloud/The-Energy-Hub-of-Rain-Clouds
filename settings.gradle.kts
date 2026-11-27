@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "FlowStack"
+rootProject.name = "Gathering Energy in the Rainy Clouds"
 
 include(":app")

@@ -1,11 +1,16 @@
 package com.example
 
+import com.example.data.accounts.AccountConnectionsManager
+import com.example.data.accounts.ConnectedAccountsState
+import com.example.data.accounts.CustomConnectedAccount
+import com.example.media.SunoLinkParser
 import com.example.ui.characters.CharacterMood
 import com.example.ui.characters.CharacterPose
 import com.example.ui.characters.HotSpringsTownCast
 import com.example.ui.characters.UiAnchorZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -13,10 +18,11 @@ import kotlin.random.Random
 class CharacterSystemTest {
 
     @Test
-    fun rainCloudAndZeusSpecsAndHotSpringsCastAreConfigured() {
+    fun rainCloudZeusAndCharzSpecsAndHotSpringsCastAreConfigured() {
         val rain = HotSpringsTownCast.rainCloud
         val zeus = HotSpringsTownCast.zeus
         val dj = HotSpringsTownCast.djShortleaf
+        val charz = HotSpringsTownCast.charz
 
         assertTrue(rain.physicalSpecSummary.contains("5'7\""))
         assertTrue(rain.physicalSpecSummary.contains("100 lbs"))
@@ -26,8 +32,16 @@ class CharacterSystemTest {
         assertTrue(zeus.physicalSpecSummary.contains("LG"))
         assertTrue(zeus.physicalSpecSummary.contains("med-lg paws"))
 
+        assertTrue(charz.physicalSpecSummary.contains("Shirt M"))
+        assertTrue(charz.physicalSpecSummary.contains("Pants 34"))
+        assertTrue(
+            charz.communityContext.contains("politics", ignoreCase = true) &&
+                charz.communityContext.contains("freedom", ignoreCase = true)
+        )
+        assertTrue(charz.communityContext.contains("jam", ignoreCase = true))
+
         assertTrue(dj.hometownRole.contains("Hot Springs"))
-        assertEquals(5, HotSpringsTownCast.communityPool.size)
+        assertEquals(6, HotSpringsTownCast.communityPool.size)
     }
 
     @Test
@@ -67,7 +81,7 @@ class CharacterSystemTest {
     @Test
     fun everyCharacterProvidesTooltipNameCommunityRoleAndContext() {
         val all = HotSpringsTownCast.allCharacters
-        assertEquals(7, all.size)
+        assertEquals(8, all.size)
         all.forEach { profile ->
             assertTrue("Display name blank for ${profile.id}", profile.displayName.isNotBlank())
             assertTrue("Community role blank for ${profile.id}", profile.hometownRole.isNotBlank())
@@ -76,10 +90,26 @@ class CharacterSystemTest {
     }
 
     @Test
+    fun applySingleCharacterMoodBringsCharzOntoStageWithGroovingOrTaskMood() {
+        val base = HotSpringsTownCast.buildInitialStageCast()
+        val updated = HotSpringsTownCast.applySingleCharacterMood(
+            currentCast = base,
+            characterId = HotSpringsTownCast.charz.id,
+            mood = CharacterMood.GROOVING,
+            reason = "Joining porch jammin' session",
+            speechBubble = "Dropped my 9/16\" wrench for a good jammin' session!",
+            targetLabel = "Suno Shuffle Jam"
+        )
+        val charzOnStage = updated.firstOrNull { it.profile.id == HotSpringsTownCast.charz.id }
+        assertNotNull(charzOnStage)
+        assertEquals(CharacterMood.GROOVING, charzOnStage!!.mood)
+        assertEquals(CharacterPose.GROOVING_TO_DJ, charzOnStage.pose)
+    }
+
+    @Test
     fun applyActivityMoodUpdatesRainCloudAndZeusForThinkingHappyGroovingAndAlert() {
         val base = HotSpringsTownCast.buildInitialStageCast()
 
-        // 1. AI Task Running -> THINKING
         val thinkingCast = HotSpringsTownCast.applyActivityMood(
             currentCast = base,
             rainMood = CharacterMood.THINKING,
@@ -95,7 +125,6 @@ class CharacterSystemTest {
         assertEquals(CharacterPose.IDLE_BREATHE, rainThinking.pose)
         assertEquals("Hmm... Orchestrating", rainThinking.activeSpeechBubble)
 
-        // 2. Task Succeeded -> HAPPY & EXCITED
         val completedCast = HotSpringsTownCast.applyActivityMood(
             currentCast = thinkingCast,
             rainMood = CharacterMood.HAPPY,
@@ -106,7 +135,6 @@ class CharacterSystemTest {
         assertEquals(CharacterMood.EXCITED, completedCast.first { it.profile.id == "zeus" }.mood)
         assertEquals(CharacterPose.WAVING_OR_PAW_TAP, completedCast.first { it.profile.id == "zeus" }.pose)
 
-        // 3. Music Activity -> GROOVING
         val groovingCast = HotSpringsTownCast.applyActivityMood(
             currentCast = completedCast,
             rainMood = CharacterMood.GROOVING,
@@ -116,7 +144,6 @@ class CharacterSystemTest {
         assertEquals(CharacterMood.GROOVING, groovingCast.first { it.profile.id == "rain_cloud" }.mood)
         assertEquals(CharacterPose.GROOVING_TO_DJ, groovingCast.first { it.profile.id == "rain_cloud" }.pose)
 
-        // 4. Mood cycle wraps through all 6 distinct moods
         var m = CharacterMood.CURIOUS
         val visited = mutableSetOf<CharacterMood>()
         repeat(CharacterMood.entries.size) {
@@ -127,5 +154,61 @@ class CharacterSystemTest {
         }
         assertEquals(CharacterMood.entries.size, visited.size)
         assertEquals(CharacterMood.CURIOUS, m)
+    }
+
+    @Test
+    fun sunoLinkParserAndYouTubeExtractorAndSubscriptionQuotasWorkEndToEnd() {
+        val batch = """
+            https://suno.com/song/12345678-1234-1234-1234-123456789abc
+            https://cdn1.suno.ai/abcdefab-abcd-abcd-abcd-abcdefabcdef.mp3
+        """.trimIndent()
+        val parsed = SunoLinkParser.parseBatchInput(batch, customTitlePrefix = "Porch Jam")
+        assertEquals(2, parsed.size)
+        assertEquals("https://cdn1.suno.ai/12345678-1234-1234-1234-123456789abc.mp3", parsed[0].resolvedStreamUrl)
+        assertEquals("Porch Jam", parsed[0].defaultTitle)
+        assertEquals("Porch Jam #2", parsed[1].defaultTitle)
+
+        // Shuffle never repeats current index when queue has >1 items
+        val nextShuffled = SunoLinkParser.pickNextTrackIndex(queueSize = 4, currentIndex = 2, shuffleEnabled = true, random = Random(7))
+        assertNotEquals(2, nextShuffled)
+        assertTrue(nextShuffled in 0 until 4)
+
+        // YouTube ID extraction
+        assertEquals("aircAruvnKk", AccountConnectionsManager.extractYouTubeVideoId("https://www.youtube.com/watch?v=aircAruvnKk"))
+        assertEquals("zjkBMFhNj_g", AccountConnectionsManager.extractYouTubeVideoId("https://youtu.be/zjkBMFhNj_g?si=test"))
+
+        // Subscription & Quota snapshot builder across services
+        val sampleState = ConnectedAccountsState(
+            youtubeLinked = true,
+            youtubeChannelTitle = "Rainy Clouds Studio",
+            youtubeUsed = 250,
+            youtubeLimit = 10000,
+            claudeConnected = true,
+            claudeTier = "Claude Pro / Tier 2",
+            claudeUsed = 18,
+            claudeLimit = 1000,
+            sunoConnected = true,
+            sunoCreatorHandle = "@charzjam",
+            sunoUsed = 120,
+            sunoLimit = 2500,
+            sesameConnected = true,
+            sesameHandle = "@maya_voice",
+            otherAccounts = listOf(
+                CustomConnectedAccount(
+                    id = "custom_1",
+                    providerName = "ElevenLabs",
+                    handleOrEndpoint = "@voice_studio",
+                    maskedCredentialPreview = "xi_...99",
+                    rawToken = "secret",
+                    subscriptionTier = "Creator Plan",
+                    quotaSummary = "14,200 / 100,000 chars"
+                )
+            )
+        )
+        assertEquals(6, sampleState.connectedServiceCount)
+        val quotas = sampleState.buildQuotaList()
+        assertTrue(quotas.size >= 5)
+        assertEquals(250, quotas.first { it.serviceKey == "youtube" }.usedUnits)
+        assertEquals("Claude Pro / Tier 2", quotas.first { it.serviceKey == "claude" }.tierName)
     }
 }

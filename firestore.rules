@@ -448,6 +448,66 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(itemId) && existing().userId == request.auth.uid;
     }
+
+    // --- 8. CONNECTED SERVICES, SUBSCRIPTIONS & QUOTA SYNC ---
+    function isValidServiceConnectionSync(data) {
+      return data.keys().hasAll([
+               'userId', 'geminiTier', 'geminiUsed', 'geminiLimit',
+               'youtubeChannelTitle', 'youtubeTier', 'youtubeUsed', 'youtubeLimit',
+               'claudeLabel', 'claudeTier', 'claudeUsed', 'claudeLimit',
+               'sunoHandle', 'sunoTier', 'sunoUsed', 'sunoLimit',
+               'sesameHandle', 'sesameTier', 'sesameUsed', 'sesameLimit',
+               'connectedProviders', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'geminiTier', 'geminiUsed', 'geminiLimit',
+               'youtubeChannelTitle', 'youtubeTier', 'youtubeUsed', 'youtubeLimit',
+               'claudeLabel', 'claudeTier', 'claudeUsed', 'claudeLimit',
+               'sunoHandle', 'sunoTier', 'sunoUsed', 'sunoLimit',
+               'sesameHandle', 'sesameTier', 'sesameUsed', 'sesameLimit',
+               'connectedProviders', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.geminiTier is string && data.geminiTier.size() <= 80 &&
+             data.geminiUsed is int && data.geminiUsed >= 0 &&
+             data.geminiLimit is int && data.geminiLimit >= 1 &&
+             data.youtubeChannelTitle is string && data.youtubeChannelTitle.size() <= 120 &&
+             data.youtubeTier is string && data.youtubeTier.size() <= 80 &&
+             data.youtubeUsed is int && data.youtubeUsed >= 0 &&
+             data.youtubeLimit is int && data.youtubeLimit >= 1 &&
+             data.claudeLabel is string && data.claudeLabel.size() <= 100 &&
+             data.claudeTier is string && data.claudeTier.size() <= 80 &&
+             data.claudeUsed is int && data.claudeUsed >= 0 &&
+             data.claudeLimit is int && data.claudeLimit >= 1 &&
+             data.sunoHandle is string && data.sunoHandle.size() <= 100 &&
+             data.sunoTier is string && data.sunoTier.size() <= 80 &&
+             data.sunoUsed is int && data.sunoUsed >= 0 &&
+             data.sunoLimit is int && data.sunoLimit >= 1 &&
+             data.sesameHandle is string && data.sesameHandle.size() <= 100 &&
+             data.sesameTier is string && data.sesameTier.size() <= 80 &&
+             data.sesameUsed is int && data.sesameUsed >= 0 &&
+             data.sesameLimit is int && data.sesameLimit >= 1 &&
+             isBoundedStringList(data.connectedProviders, 12, 60) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /service_connections/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidServiceConnectionSync(incoming()) &&
+                       incoming().userId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidServiceConnectionSync(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId;
+
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
   }
 }
 

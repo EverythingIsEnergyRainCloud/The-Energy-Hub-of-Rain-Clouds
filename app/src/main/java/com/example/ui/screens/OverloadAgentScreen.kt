@@ -31,15 +31,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -78,7 +82,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.net.Uri
 import com.example.R
+import com.example.data.accounts.AccountConnectionsManager
 import com.example.media.VideoFrameExtractor
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MintSuccess
@@ -93,16 +99,24 @@ import java.util.Locale
 @Composable
 fun OverloadAgentScreen(
     viewModel: StudioViewModel,
-    onNavigateToCommunity: () -> Unit
+    onNavigateToCommunity: () -> Unit,
+    onOpenAccountsSheet: () -> Unit = {},
+    onOpenResearchVault: () -> Unit = {},
+    onJumpToTaskChain: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val overloadState by viewModel.overloadState.collectAsStateWithLifecycle()
     val analysisResult by viewModel.latestOverloadResult.collectAsStateWithLifecycle()
+    val youtubeVideos by viewModel.youtubeVideos.collectAsStateWithLifecycle()
+    val accountsState by AccountConnectionsManager.state.collectAsStateWithLifecycle()
 
     var sourceTitle by rememberSaveable { mutableStateOf("AI Creator Workflows & Post-Live-Stream Era") }
     var durationLabel by rememberSaveable { mutableStateOf("54m 20s") }
+    var videoUrlInput by rememberSaveable { mutableStateOf("") }
+    var pickedVideoUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var vaultStatusHint by remember { mutableStateOf<String?>(null) }
     var videoTranscriptOrNotes by rememberSaveable {
         mutableStateOf(
             """
@@ -161,11 +175,12 @@ fun OverloadAgentScreen(
         }
     }
 
-    // Zero-permission Android Photo Picker for long videos
+    // Zero-permission Android Photo Picker for Google Photos & long videos
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
+    ) { uri: Uri? ->
         if (uri != null) {
+            pickedVideoUriString = uri.toString()
             scope.launch {
                 val payload = VideoFrameExtractor.extractVideoKeyframes(context, uri)
                 durationLabel = "${payload.durationLabel} (${payload.resolutionLabel})"
@@ -275,18 +290,94 @@ fun OverloadAgentScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("1. LONG VIDEO & TRANSCRIPT INPUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        FilledTonalButton(
-                            onClick = {
-                                videoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("1. YOUTUBE ACCOUNT, GOOGLE PHOTOS/VIDEOS & TRANSCRIPT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = if (accountsState.youtubeLinked) {
+                                    "YouTube Linked: ${accountsState.youtubeChannelTitle} • ${accountsState.youtubeUsed}/${accountsState.youtubeLimit} API units"
+                                } else {
+                                    "Link YouTube to choose videos from your account, or pick from Google Photos"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (accountsState.youtubeLinked) MintSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AssistChip(
+                                onClick = onOpenAccountsSheet,
+                                label = { Text(if (accountsState.youtubeLinked) "YouTube (${youtubeVideos.size})" else "Link YouTube") },
+                                modifier = Modifier.testTag("overload_link_youtube_button")
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    videoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                modifier = Modifier.testTag("pick_video_button")
+                            ) {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Videos")
+                            }
+                        }
+                    }
+
+                    if (youtubeVideos.isNotEmpty()) {
+                        Text(
+                            text = "CHOOSE VIDEO FROM LINKED YOUTUBE ACCOUNT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(youtubeVideos, key = { it.videoId }) { yt ->
+                                AssistChip(
+                                    onClick = {
+                                        sourceTitle = yt.title
+                                        videoUrlInput = yt.watchUrl
+                                        videoTranscriptOrNotes = buildString {
+                                            append("YouTube Video: ${yt.title} (${yt.channelTitle})\n")
+                                            append("URL: ${yt.watchUrl}\n")
+                                            if (yt.description.isNotBlank()) append("\nDescription / Chapters:\n${yt.description}")
+                                        }
+                                    },
+                                    label = { Text(yt.title.take(30)) },
+                                    leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 )
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = videoUrlInput,
+                            onValueChange = { videoUrlInput = it },
+                            label = { Text("YouTube or Video Link (optional)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("overload_video_url_input")
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (videoUrlInput.isNotBlank()) {
+                                    scope.launch {
+                                        val resolved = AccountConnectionsManager.fetchYouTubeVideoByUrl(videoUrlInput.trim()).getOrNull()
+                                        if (resolved != null) {
+                                            sourceTitle = resolved.title
+                                            videoTranscriptOrNotes = "YouTube Video: ${resolved.title} by ${resolved.channelTitle}\nURL: ${resolved.watchUrl}\n\n${videoTranscriptOrNotes}"
+                                            vaultStatusHint = "Loaded metadata for '${resolved.title}'."
+                                        } else {
+                                            vaultStatusHint = "Attached video URL: ${videoUrlInput.trim()}"
+                                        }
+                                    }
+                                }
                             },
-                            modifier = Modifier.testTag("pick_video_button")
+                            enabled = videoUrlInput.isNotBlank()
                         ) {
-                            Icon(Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Pick Video")
+                            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Load")
                         }
                     }
 
@@ -365,6 +456,49 @@ fun OverloadAgentScreen(
                         }
                     }
 
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val targetUrl = videoUrlInput.trim().ifBlank { pickedVideoUriString.orEmpty() }
+                                if (videoUrlInput.isNotBlank()) {
+                                    viewModel.saveYouTubeUrlToVault(
+                                        rawUrl = videoUrlInput.trim(),
+                                        customNotes = videoTranscriptOrNotes
+                                    )
+                                } else {
+                                    viewModel.saveItemToResearchVault(
+                                        title = sourceTitle.ifBlank { "Overload Video Notes" },
+                                        sourceType = if (pickedVideoUriString != null) "GOOGLE_PHOTO_VIDEO" else "VIDEO_LINK",
+                                        urlOrUri = targetUrl.ifBlank { "overload://notes" },
+                                        notesOrTranscript = videoTranscriptOrNotes,
+                                        tags = listOf("overload", "video-research")
+                                    )
+                                }
+                                vaultStatusHint = "Saved '$sourceTitle' into Research Vault for character compilation!"
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("overload_save_to_vault_button")
+                        ) {
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save to Vault")
+                        }
+
+                        FilledTonalButton(
+                            onClick = onOpenResearchVault,
+                            modifier = Modifier.testTag("overload_open_vault_button")
+                        ) {
+                            Icon(Icons.Default.Bookmarks, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Vault")
+                        }
+                    }
+
+                    vaultStatusHint?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MintSuccess)
+                    }
+
                     if (overloadState is TaskUiState.Error) {
                         Text(
                             text = (overloadState as TaskUiState.Error).message,
@@ -432,6 +566,41 @@ fun OverloadAgentScreen(
                                 result.emergingTrends.forEach { trend ->
                                     Text("• $trend", style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.sendContentIntoWorkflowChain(
+                                        sourceLabel = "Video Overload Digest ($sourceTitle)",
+                                        contentBody = "${result.executiveSummary}\nEmerging Trends: ${result.emergingTrends.joinToString()}\nTalking Points:\n${result.talkingPoints.joinToString("\n- ")}"
+                                    )
+                                    onJumpToTaskChain()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("overload_pipe_to_chain_button")
+                            ) {
+                                Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Pipe Digest to Task Chain")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.saveItemToResearchVault(
+                                        title = "Digest: $sourceTitle",
+                                        sourceType = "VIDEO_LINK",
+                                        urlOrUri = videoUrlInput.ifBlank { "overload://digest" },
+                                        notesOrTranscript = "${result.executiveSummary}\nTrends: ${result.emergingTrends.joinToString()}\nVoiceover:\n${result.voiceoverScript}",
+                                        tags = listOf("digest", "trends")
+                                    )
+                                    vaultStatusHint = "Saved analyzed digest into Research Vault!"
+                                }
+                            ) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Vault")
                             }
                         }
                     }

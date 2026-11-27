@@ -1,12 +1,14 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -19,10 +21,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,35 +38,45 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,9 +99,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.model.VideoStoryboardScene
+import com.example.media.SunoPlayerController
 import com.example.media.VideoFrameExtractor
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MintSuccess
@@ -100,10 +119,29 @@ import java.io.File
 import java.util.Locale
 
 @Composable
-fun MediaAndToolsScreen(viewModel: StudioViewModel) {
+fun MediaAndToolsScreen(
+    viewModel: StudioViewModel,
+    initialSubTab: Int = -1,
+    onConsumedInitialSubTab: () -> Unit = {},
+    onOpenAccountsSheet: () -> Unit = {},
+    onJumpToTaskChain: () -> Unit = {}
+) {
     var selectedToolTab by rememberSaveable { mutableIntStateOf(0) }
 
-    Column(modifier = Modifier.fillMaxSize().testTag("media_tools_screen")) {
+    LaunchedEffect(initialSubTab) {
+        if (initialSubTab in 0..5) {
+            selectedToolTab = initialSubTab
+            onConsumedInitialSubTab()
+        }
+    }
+
+    val latestCompilation by viewModel.latestCrewCompilation.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("media_tools_screen")
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,14 +184,82 @@ fun MediaAndToolsScreen(viewModel: StudioViewModel) {
                 leadingIcon = { Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 modifier = Modifier.testTag("tab_sesame_agents")
             )
+            FilterChip(
+                selected = selectedToolTab == 5,
+                onClick = { selectedToolTab = 5 },
+                label = { Text("Research Vault") },
+                leadingIcon = { Icon(Icons.Default.Bookmarks, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.testTag("tab_research_vault")
+            )
         }
 
         when (selectedToolTab) {
-            0 -> NanoBananaAndVideoPane(viewModel)
-            1 -> GeminiNotebookPane(viewModel)
-            2 -> ClaudeCodeWorkbenchPane(viewModel)
-            3 -> SunoMusicPlayerPane(viewModel)
-            4 -> SesameAgentsPane(viewModel)
+            0 -> NanoBananaAndVideoPane(viewModel = viewModel)
+            1 -> GeminiNotebookPane(
+                viewModel = viewModel,
+                onJumpToTaskChain = onJumpToTaskChain
+            )
+            2 -> ClaudeCodeWorkbenchPane(
+                viewModel = viewModel,
+                onOpenAccountsSheet = onOpenAccountsSheet,
+                onJumpToTaskChain = onJumpToTaskChain
+            )
+            3 -> SunoMusicPlayerPane(
+                viewModel = viewModel,
+                onOpenAccountsSheet = onOpenAccountsSheet,
+                onJumpToTaskChain = onJumpToTaskChain
+            )
+            4 -> SesameAgentsPane(
+                viewModel = viewModel,
+                onOpenAccountsSheet = onOpenAccountsSheet,
+                onJumpToTaskChain = onJumpToTaskChain
+            )
+            5 -> Column(modifier = Modifier.fillMaxSize()) {
+                latestCompilation?.let { compiled ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Crew Compilation Ready: ${compiled.title}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MintSuccess,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.sendContentIntoWorkflowChain(
+                                        sourceLabel = "Research Vault (${compiled.title})",
+                                        contentBody = "${compiled.executiveSynthesis}\nConnections:\n${compiled.crossSourceConnections.joinToString("\n- ")}"
+                                    )
+                                    onJumpToTaskChain()
+                                },
+                                modifier = Modifier.testTag("vault_pipe_compilation_to_chain")
+                            ) {
+                                Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Pipe to Task Chain")
+                            }
+                        }
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    ResearchVaultPane(
+                        viewModel = viewModel,
+                        onOpenAccountsSheet = onOpenAccountsSheet
+                    )
+                }
+            }
         }
     }
 }
@@ -173,7 +279,7 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
         mutableStateOf("Futuristic cozy creator desk with glowing holographic timeline waveforms, warm rim lighting, 35mm cinema lens")
     }
     var videoScriptPrompt by rememberSaveable {
-        mutableStateOf("Turn our product launch post into a punchy 3-scene video clip: FlowStack lets solo creators stack AI workflows, summarize 2-hour streams in seconds, and record calm off-screen voiceovers.")
+        mutableStateOf("Turn our product launch post into a punchy 3-scene video clip: Gathering Energy in the Rainy Clouds lets creators chain AI workflows, summarize long streams in seconds, and record calm off-screen voiceovers.")
     }
     var pickedSeedBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -192,7 +298,6 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Section A: NanoBanana 2.1 Photo Generation
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -206,7 +311,7 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("NANOBANANA 2.1 PHOTO STUDIO", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
-                            Text("Generate thumbnails, B-roll art, or remix photos", style = MaterialTheme.typography.titleMedium)
+                            Text("Generate thumbnails, B-roll art, or remix Google Photos", style = MaterialTheme.typography.titleMedium)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -224,13 +329,17 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
                         onValueChange = { photoPrompt = it },
                         label = { Text("NanoBanana Image Prompt (or Edit Instruction)") },
                         minLines = 2,
-                        modifier = Modifier.fillMaxWidth().testTag("nanobanana_prompt_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nanobanana_prompt_input")
                     )
 
                     Button(
                         onClick = { viewModel.generateNanoBananaPhoto(photoPrompt, pickedSeedBitmap) },
                         enabled = nanoState !is TaskUiState.Running && photoPrompt.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().testTag("generate_nanobanana_button")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("generate_nanobanana_button")
                     ) {
                         if (nanoState is TaskUiState.Running) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
@@ -268,7 +377,6 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
             }
         }
 
-        // Section B: Text-to-Video & Animate Image-to-Video with Gemini Omni Flash + MP4 Encoder
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -290,7 +398,9 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
                             Image(
                                 bitmap = seed.asImageBitmap(),
                                 contentDescription = "Seed image to animate",
-                                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)),
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
                                 contentScale = ContentScale.Crop
                             )
                             Text("Reference image ready to animate!", style = MaterialTheme.typography.bodySmall, color = MintSuccess, modifier = Modifier.weight(1f))
@@ -303,13 +413,18 @@ private fun NanoBananaAndVideoPane(viewModel: StudioViewModel) {
                         onValueChange = { videoScriptPrompt = it },
                         label = { Text("Blog post, script, product description, or motion direction") },
                         minLines = 3,
-                        modifier = Modifier.fillMaxWidth().testTag("video_script_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("video_script_input")
                     )
 
                     Button(
                         onClick = { viewModel.generateShortVideoClip(context, videoScriptPrompt, pickedSeedBitmap) },
                         enabled = videoState !is TaskUiState.Running && videoScriptPrompt.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("generate_video_clip_button")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("generate_video_clip_button")
                     ) {
                         if (videoState is TaskUiState.Running) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
@@ -412,7 +527,10 @@ private fun AnimatedReelPreviewPlayer(scenes: List<VideoStoryboardScene>, mp4Fil
 }
 
 @Composable
-private fun GeminiNotebookPane(viewModel: StudioViewModel) {
+private fun GeminiNotebookPane(
+    viewModel: StudioViewModel,
+    onJumpToTaskChain: () -> Unit = {}
+) {
     val context = LocalContext.current
     val notebooksState by viewModel.notebooks.collectAsStateWithLifecycle()
     val taskState by viewModel.notebookTaskState.collectAsStateWithLifecycle()
@@ -469,12 +587,32 @@ private fun GeminiNotebookPane(viewModel: StudioViewModel) {
                         minLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Button(
-                        onClick = { viewModel.synthesizeAndSaveNotebook(activeId, nbTitle, nbSources) },
-                        enabled = taskState !is TaskUiState.Running && nbSources.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().testTag("synthesize_notebook_button")
-                    ) {
-                        Text(if (taskState is TaskUiState.Running) "Synthesizing Study Guide & Audio Overview..." else "Generate Study Guide & Audio Overview")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { viewModel.synthesizeAndSaveNotebook(activeId, nbTitle, nbSources) },
+                            enabled = taskState !is TaskUiState.Running && nbSources.isNotBlank(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("synthesize_notebook_button")
+                        ) {
+                            Text(if (taskState is TaskUiState.Running) "Synthesizing..." else "Generate Study Guide")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.saveItemToResearchVault(
+                                    title = nbTitle.ifBlank { "Gemini Notebook Sources" },
+                                    sourceType = "FILE_OR_NOTE",
+                                    urlOrUri = "notebook://local",
+                                    notesOrTranscript = nbSources,
+                                    tags = listOf("notebook", "sources")
+                                )
+                            },
+                            enabled = nbSources.isNotBlank()
+                        ) {
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Vault")
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -520,15 +658,30 @@ private fun GeminiNotebookPane(viewModel: StudioViewModel) {
                             Text("STUDY GUIDE", style = MaterialTheme.typography.labelSmall, color = SignalAmber)
                             Text(entry.studyGuide, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (entry.audioOverviewScript.isNotBlank()) {
-                            FilledTonalButton(
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (entry.audioOverviewScript.isNotBlank()) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        tts?.speak(entry.audioOverviewScript, TextToSpeech.QUEUE_FLUSH, null, "nb_audio")
+                                    }
+                                ) {
+                                    Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Listen")
+                                }
+                            }
+                            OutlinedButton(
                                 onClick = {
-                                    tts?.speak(entry.audioOverviewScript, TextToSpeech.QUEUE_FLUSH, null, "nb_audio")
+                                    viewModel.sendContentIntoWorkflowChain(
+                                        sourceLabel = "Gemini Notebook (${entry.title})",
+                                        contentBody = "${entry.studyGuide}\n\nAudio Overview:\n${entry.audioOverviewScript}"
+                                    )
+                                    onJumpToTaskChain()
                                 }
                             ) {
-                                Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Listen to Audio Overview")
+                                Text("Pipe to Task Chain")
                             }
                         }
                     }
@@ -538,14 +691,20 @@ private fun GeminiNotebookPane(viewModel: StudioViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ClaudeCodeWorkbenchPane(viewModel: StudioViewModel) {
+private fun ClaudeCodeWorkbenchPane(
+    viewModel: StudioViewModel,
+    onOpenAccountsSheet: () -> Unit = {},
+    onJumpToTaskChain: () -> Unit = {}
+) {
     val context = LocalContext.current
     val taskState by viewModel.codeTaskState.collectAsStateWithLifecycle()
     val codeOutput by viewModel.codeOutput.collectAsStateWithLifecycle()
-    val anthropicReady = remember { viewModel.isAnthropicKeyConfigured() }
+    val accountsState by AccountConnectionsManager.state.collectAsStateWithLifecycle()
+    val anthropicReady = accountsState.claudeConnected || viewModel.isAnthropicKeyConfigured()
 
-    var preferClaudeApi by rememberSaveable { mutableStateOf(anthropicReady) }
+    var preferClaudeApi by rememberSaveable(anthropicReady) { mutableStateOf(anthropicReady) }
     var stackTarget by rememberSaveable { mutableStateOf("Python / Webhook Automation") }
     var codePrompt by rememberSaveable {
         mutableStateOf("Write a clean webhook orchestrator script that listens for new video digest events, formats key talking points into Markdown, and posts a community poll payload.")
@@ -562,14 +721,33 @@ private fun ClaudeCodeWorkbenchPane(viewModel: StudioViewModel) {
                 shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("CLAUDE CODE & WORKFLOW AUTOMATION ARCHITECT", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
-                    if (!anthropicReady) {
-                        Text(
-                            text = "Tip: Configure ANTHROPIC_API_KEY in the AI Studio Secrets panel to call Anthropic Claude Sonnet directly, or run immediately using Gemini Code Architect.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SignalAmber
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("CLAUDE CODE & WORKFLOW AUTOMATION ARCHITECT", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                            Text(
+                                text = if (anthropicReady) {
+                                    "Connected: ${accountsState.claudeTier} • ${accountsState.claudeUsed}/${accountsState.claudeLimit} req ${accountsState.claudeRateLimitNote}"
+                                } else {
+                                    "Gemini Code Architect Active • Connect Claude for direct Sonnet API"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (anthropicReady) MintSuccess else SignalAmber
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onOpenAccountsSheet,
+                            modifier = Modifier.testTag("claude_connect_account_button")
+                        ) {
+                            Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (anthropicReady) "Quota" else "Connect")
+                        }
                     }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -581,16 +759,16 @@ private fun ClaudeCodeWorkbenchPane(viewModel: StudioViewModel) {
                         )
                         Switch(
                             checked = preferClaudeApi && anthropicReady,
-                            onCheckedChange = { if (anthropicReady) preferClaudeApi = it }
+                            onCheckedChange = { if (anthropicReady) preferClaudeApi = it else onOpenAccountsSheet() }
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Kotlin / Compose", "Python / Webhook Automation", "TypeScript / Edge Worker").forEach { target ->
                             FilterChip(
                                 selected = stackTarget == target,
                                 onClick = { stackTarget = target },
-                                label = { Text(target.take(14)) }
+                                label = { Text(target.take(18)) }
                             )
                         }
                     }
@@ -600,13 +778,17 @@ private fun ClaudeCodeWorkbenchPane(viewModel: StudioViewModel) {
                         onValueChange = { codePrompt = it },
                         label = { Text("Describe automation script, parser, or integration code") },
                         minLines = 4,
-                        modifier = Modifier.fillMaxWidth().testTag("claude_code_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("claude_code_input")
                     )
 
                     Button(
                         onClick = { viewModel.executeCodeWorkbench(codePrompt, stackTarget, preferClaudeApi) },
                         enabled = taskState !is TaskUiState.Running && codePrompt.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().testTag("generate_code_button")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("generate_code_button")
                     ) {
                         Icon(Icons.Default.Code, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -626,11 +808,23 @@ private fun ClaudeCodeWorkbenchPane(viewModel: StudioViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("GENERATED CODE", style = MaterialTheme.typography.labelSmall, color = MintSuccess)
-                                    IconButton(onClick = {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cm.setPrimaryClip(ClipData.newPlainText("code", codeOutput))
-                                    }) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy code", tint = ElectricCyan)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        AssistChip(
+                                            onClick = {
+                                                viewModel.sendContentIntoWorkflowChain(
+                                                    sourceLabel = "Claude Code ($stackTarget)",
+                                                    contentBody = codeOutput
+                                                )
+                                                onJumpToTaskChain()
+                                            },
+                                            label = { Text("Pipe to Chain") }
+                                        )
+                                        IconButton(onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText("code", codeOutput))
+                                        }) {
+                                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy code", tint = ElectricCyan)
+                                        }
                                     }
                                 }
                                 Text(codeOutput, style = MaterialTheme.typography.labelMedium, color = Color(0xFFE5ECFF))
@@ -643,28 +837,55 @@ private fun ClaudeCodeWorkbenchPane(viewModel: StudioViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SunoMusicPlayerPane(viewModel: StudioViewModel) {
+private fun SunoMusicPlayerPane(
+    viewModel: StudioViewModel,
+    onOpenAccountsSheet: () -> Unit = {},
+    onJumpToTaskChain: () -> Unit = {}
+) {
     val context = LocalContext.current
     val taskState by viewModel.sunoTaskState.collectAsStateWithLifecycle()
     val tracks by viewModel.sunoTracks.collectAsStateWithLifecycle()
+    val currentTrackId by viewModel.sunoCurrentTrackId.collectAsStateWithLifecycle()
+    val isPlaying by viewModel.sunoIsPlaying.collectAsStateWithLifecycle()
+    val isShuffleEnabled by viewModel.sunoIsShuffleEnabled.collectAsStateWithLifecycle()
+    val isBackgroundPlayEnabled by viewModel.sunoIsBackgroundPlayEnabled.collectAsStateWithLifecycle()
+    val galleryVisuals by viewModel.sunoGalleryVisualUris.collectAsStateWithLifecycle()
+    val playerError by viewModel.sunoPlayerError.collectAsStateWithLifecycle()
+    val accountsState by AccountConnectionsManager.state.collectAsStateWithLifecycle()
 
     var moodPrompt by rememberSaveable {
         mutableStateOf("Warm midnight lofi chillhop beat for an off-screen creator tech commentary video, relaxed groove")
     }
     var moodPreset by rememberSaveable { mutableIntStateOf(0) }
-    var streamUrlInput by rememberSaveable { mutableStateOf("") }
+    var batchSunoLinksInput by rememberSaveable { mutableStateOf("") }
     var customTrackTitle by rememberSaveable { mutableStateOf("") }
+    var notifHint by remember { mutableStateOf<String?>(null) }
 
-    var playingTrackId by remember { mutableStateOf<String?>(null) }
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        SunoPlayerController.setBackgroundPlayEnabled(context, true)
+        if (!granted) {
+            notifHint = "Background audio enabled (media notification hidden while notification permission is off)."
+        } else {
+            notifHint = null
+        }
+    }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                mediaPlayer?.release()
-            } catch (_: Exception) {
-            }
+    val googlePhotosAndVideosPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 8)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            SunoPlayerController.attachGalleryVisuals(uris.map { it.toString() })
+            viewModel.savePickedFilesOrVideosToVault(
+                context = context,
+                uris = uris,
+                isFromPhotoVideoPicker = true,
+                extraNotes = "Selected from Google Photos / Videos for Suno visual backdrop & research.",
+                tags = listOf("suno-visual", "google-photos")
+            )
         }
     }
 
@@ -672,37 +893,19 @@ private fun SunoMusicPlayerPane(viewModel: StudioViewModel) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            viewModel.addExternalSunoStreamTrack("Imported Suno Audio", uri.toString(), isLocalUri = true)
-        }
-    }
-
-    fun togglePlayTrack(id: String, pathOrUrl: String, isLocal: Boolean) {
-        if (playingTrackId == id) {
             try {
-                mediaPlayer?.stop()
-                mediaPlayer?.release()
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
             } catch (_: Exception) {
             }
-            mediaPlayer = null
-            playingTrackId = null
-            return
-        }
-        try {
-            mediaPlayer?.release()
-            val mp = MediaPlayer().apply {
-                if (isLocal && pathOrUrl.startsWith("content://")) {
-                    setDataSource(context, Uri.parse(pathOrUrl))
-                } else {
-                    setDataSource(pathOrUrl)
-                }
-                isLooping = true
-                setOnPreparedListener { start() }
-                prepareAsync()
-            }
-            mediaPlayer = mp
-            playingTrackId = id
-        } catch (_: Exception) {
-            playingTrackId = null
+            viewModel.addExternalSunoStreamTrack(
+                title = customTrackTitle.ifBlank { "Imported Suno Audio" },
+                streamUrlOrUri = uri.toString(),
+                isLocalUri = true
+            )
+            customTrackTitle = ""
         }
     }
 
@@ -711,21 +914,231 @@ private fun SunoMusicPlayerPane(viewModel: StudioViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 1. Background Play, Shuffle Transport & Google Photos/Videos Backdrop Deck
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("SUNO BACKGROUND JAM & SHUFFLE DECK", style = MaterialTheme.typography.labelMedium, color = SignalAmber)
+                            Text(
+                                text = if (accountsState.sunoConnected) {
+                                    "${accountsState.sunoCreatorHandle} • ${accountsState.sunoTier} (${accountsState.sunoUsed}/${accountsState.sunoLimit} credits)"
+                                } else {
+                                    "Background Play + Shuffle Ready • ${tracks.size} track(s) in queue"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (accountsState.sunoConnected) MintSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        AssistChip(
+                            onClick = onOpenAccountsSheet,
+                            label = { Text(if (accountsState.sunoConnected) "Suno Quota" else "Link Suno") },
+                            modifier = Modifier.testTag("suno_connect_account_chip")
+                        )
+                    }
+
+                    if (galleryVisuals.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(galleryVisuals, key = { it }) { uriStr ->
+                                AsyncImage(
+                                    model = Uri.parse(uriStr),
+                                    contentDescription = "Selected Google Photos or video visual",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(120.dp)
+                                        .height(74.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, ElectricCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                )
+                            }
+                        }
+                    }
+
+                    // Transport Controls + Shuffle + Background Play Switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconButton(
+                                onClick = { SunoPlayerController.skipPrevious(context) },
+                                enabled = tracks.isNotEmpty(),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous track")
+                            }
+                            Button(
+                                onClick = { SunoPlayerController.togglePlayPause(context) },
+                                enabled = tracks.isNotEmpty(),
+                                modifier = Modifier.testTag("suno_master_play_pause_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause Suno playback" else "Play Suno queue"
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isPlaying) "Pause" else "Play")
+                            }
+                            IconButton(
+                                onClick = { SunoPlayerController.skipNext(context) },
+                                enabled = tracks.isNotEmpty(),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.SkipNext, contentDescription = "Next track")
+                            }
+                        }
+
+                        FilterChip(
+                            selected = isShuffleEnabled,
+                            onClick = { SunoPlayerController.toggleShuffle() },
+                            label = { Text(if (isShuffleEnabled) "Shuffle ON" else "Shuffle OFF") },
+                            leadingIcon = { Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.testTag("suno_shuffle_toggle")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Background Play (Foreground Media Service)", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                "Keeps Suno shuffling while browsing other tabs or locking screen",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isBackgroundPlayEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val hasPerm = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!hasPerm) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        SunoPlayerController.setBackgroundPlayEnabled(context, true)
+                                    }
+                                } else {
+                                    SunoPlayerController.setBackgroundPlayEnabled(context, enabled)
+                                }
+                            },
+                            modifier = Modifier.testTag("suno_background_play_switch")
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                googlePhotosAndVideosPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("suno_pick_photos_videos_button")
+                        ) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Google Photos / Videos")
+                        }
+                        OutlinedButton(
+                            onClick = { SunoPlayerController.shufflePlayAll(context) },
+                            enabled = tracks.isNotEmpty(),
+                            modifier = Modifier.testTag("suno_shuffle_all_button")
+                        ) {
+                            Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Shuffle Jam")
+                        }
+                    }
+
+                    notifHint?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = SignalAmber)
+                    }
+                    playerError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        // 2. Input Suno Links to Shuffle + AI Stem Composer
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("SUNO MUSIC PLAYER & CREATOR STEM COMPOSER", style = MaterialTheme.typography.labelMedium, color = SignalAmber)
-                    Text(
-                        "Compose Suno prompts + playable studio backing stems, or import your Suno audio URLs / MP3s for voiceover scoring.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text("INPUT SUNO LINKS TO SHUFFLE OR COMPOSE NEW STEMS", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+
+                    OutlinedTextField(
+                        value = customTrackTitle,
+                        onValueChange = { customTrackTitle = it },
+                        label = { Text("Optional Playlist / Track Title Prefix") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = batchSunoLinksInput,
+                        onValueChange = { batchSunoLinksInput = it },
+                        label = { Text("Paste Suno Links (suno.com/song/..., suno.com/s/..., or MP3 URLs — 1 per line)") },
+                        minLines = 2,
+                        maxLines = 5,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("suno_links_batch_input")
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0 to "Lo-Fi Chill", 1 to "Synthwave", 2 to "Creator Pop").forEach { (idx, name) ->
+                        Button(
+                            onClick = {
+                                viewModel.addBatchSunoLinks(
+                                    context = context,
+                                    batchLinksInput = batchSunoLinksInput,
+                                    customTitlePrefix = customTrackTitle.trim(),
+                                    autoShufflePlay = true
+                                )
+                                batchSunoLinksInput = ""
+                                customTrackTitle = ""
+                            },
+                            enabled = batchSunoLinksInput.isNotBlank(),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .testTag("suno_add_and_shuffle_links_button")
+                        ) {
+                            Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Queue & Shuffle")
+                        }
+                        OutlinedButton(
+                            onClick = { audioFilePicker.launch(arrayOf("audio/*")) },
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .testTag("suno_pick_audio_file_button")
+                        ) {
+                            Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Audio File")
+                        }
+                    }
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Lo-Fi Chill", 1 to "Synthwave", 2 to "Porch Jam").forEach { (idx, name) ->
                             FilterChip(
                                 selected = moodPreset == idx,
                                 onClick = { moodPreset = idx },
@@ -737,68 +1150,39 @@ private fun SunoMusicPlayerPane(viewModel: StudioViewModel) {
                     OutlinedTextField(
                         value = moodPrompt,
                         onValueChange = { moodPrompt = it },
-                        label = { Text("Soundtrack Mood & Video Vibe") },
+                        label = { Text("AI Soundtrack Mood & Porch Jam Vibe") },
                         minLines = 2,
-                        modifier = Modifier.fillMaxWidth().testTag("suno_prompt_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("suno_prompt_input")
                     )
 
-                    Button(
+                    FilledTonalButton(
                         onClick = { viewModel.composeAndSynthesizeSunoTrack(context, moodPrompt, moodPreset) },
                         enabled = taskState !is TaskUiState.Running && moodPrompt.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().testTag("compose_suno_button")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("compose_suno_button")
                     ) {
                         Icon(Icons.Default.MusicNote, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(if (taskState is TaskUiState.Running) "Composing Prompt & Audio Stem..." else "Compose Suno Prompt & Playable Stem")
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = customTrackTitle,
-                            onValueChange = { customTrackTitle = it },
-                            label = { Text("Track Title") },
-                            singleLine = true,
-                            modifier = Modifier.weight(0.9f)
-                        )
-                        OutlinedTextField(
-                            value = streamUrlInput,
-                            onValueChange = { streamUrlInput = it },
-                            label = { Text("Suno MP3 / Stream URL") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.3f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
-                            onClick = {
-                                if (streamUrlInput.isNotBlank()) {
-                                    viewModel.addExternalSunoStreamTrack(customTrackTitle, streamUrlInput.trim(), isLocalUri = false)
-                                    streamUrlInput = ""
-                                    customTrackTitle = ""
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Add Stream URL")
-                        }
-                        OutlinedButton(
-                            onClick = { audioFilePicker.launch(arrayOf("audio/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Pick Audio File")
-                        }
+                    if (taskState is TaskUiState.Error) {
+                        Text((taskState as TaskUiState.Error).message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
 
+        // 3. Active Suno Queue Cards
         items(tracks, key = { it.id }) { track ->
-            val isPlaying = playingTrackId == track.id
+            val isCurrent = currentTrackId == track.id
+            val trackPlaying = isCurrent && isPlaying
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isPlaying) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
                 ),
                 shape = RoundedCornerShape(18.dp)
             ) {
@@ -812,16 +1196,50 @@ private fun SunoMusicPlayerPane(viewModel: StudioViewModel) {
                             Text(track.title, style = MaterialTheme.typography.titleMedium)
                             Text("${track.bpm} BPM • ${track.styleTags}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                         }
-                        FilledTonalButton(
-                            onClick = { togglePlayTrack(track.id, track.audioSourcePathOrUrl, track.isLocalFile) }
-                        ) {
-                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Play or pause")
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (isPlaying) "Playing" else "Play")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FilledTonalButton(
+                                onClick = { SunoPlayerController.togglePlayPause(context, track.id) }
+                            ) {
+                                Icon(if (trackPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Play or pause track")
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (trackPlaying) "Playing" else "Play")
+                            }
+                            IconButton(
+                                onClick = { SunoPlayerController.removeTrack(context, track.id) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove track from queue")
+                            }
                         }
                     }
                     if (track.lyricsOrNotes.isNotBlank()) {
                         Text(track.lyricsOrNotes, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(
+                            onClick = {
+                                viewModel.saveItemToResearchVault(
+                                    title = track.title,
+                                    sourceType = "SUNO_TRACK",
+                                    urlOrUri = track.audioSourcePathOrUrl,
+                                    notesOrTranscript = "${track.styleTags} (${track.bpm} BPM)\n${track.lyricsOrNotes}",
+                                    tags = listOf("suno", "music")
+                                )
+                            },
+                            label = { Text("Save to Vault") },
+                            leadingIcon = { Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        )
+                        AssistChip(
+                            onClick = {
+                                viewModel.sendContentIntoWorkflowChain(
+                                    sourceLabel = "Suno Track (${track.title})",
+                                    contentBody = "Track: ${track.title} (${track.bpm} BPM, ${track.styleTags})\nNotes: ${track.lyricsOrNotes}"
+                                )
+                                onJumpToTaskChain()
+                            },
+                            label = { Text("Pipe to Chain") },
+                            leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        )
                     }
                 }
             }

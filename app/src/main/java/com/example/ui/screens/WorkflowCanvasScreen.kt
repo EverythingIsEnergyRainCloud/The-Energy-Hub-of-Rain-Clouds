@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Cable
@@ -37,24 +38,27 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,10 +94,191 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
+fun WorkflowCanvasScreen(
+    viewModel: StudioViewModel,
+    onOpenAccountsSheet: () -> Unit = {},
+    onOpenResearchVault: () -> Unit = {}
+) {
+    // Default to 0 = Visual Task Management & Drag-and-Drop Task Chain Board; 1 = 2D Freeform Node Graph
+    var viewMode by rememberSaveable { mutableIntStateOf(0) }
+    var editingNode by remember { mutableStateOf<WorkflowNodeData?>(null) }
+
     val workflowName by viewModel.workflowName.collectAsStateWithLifecycle()
     val workflowDesc by viewModel.workflowDesc.collectAsStateWithLifecycle()
     val automationTrigger by viewModel.automationTrigger.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("workflow_canvas_screen")
+    ) {
+        // Top Header + Segmented View Switcher: Visual Task Chain Board vs 2D Node Graph
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = viewMode == 0,
+                            onClick = { viewMode = 0 },
+                            label = { Text("Task Chain Board") },
+                            leadingIcon = {
+                                Icon(Icons.Default.ViewAgenda, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            modifier = Modifier.testTag("switch_task_chain_view")
+                        )
+                        FilterChip(
+                            selected = viewMode == 1,
+                            onClick = { viewMode = 1 },
+                            label = { Text("2D Node Graph") },
+                            leadingIcon = {
+                                Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            modifier = Modifier.testTag("switch_2d_graph_view")
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = { viewModel.saveCurrentWorkflowToCloud() },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("save_workflow_button")
+                    ) {
+                        Icon(Icons.Default.CloudUpload, contentDescription = "Save workflow", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save")
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            if (viewMode == 0) {
+                VisualTaskChainPane(
+                    viewModel = viewModel,
+                    onEditNode = { editingNode = it },
+                    onOpenAccountsSheet = onOpenAccountsSheet,
+                    onOpenResearchVault = onOpenResearchVault
+                )
+            } else {
+                FreeformNodeGraphPane(
+                    viewModel = viewModel,
+                    workflowName = workflowName,
+                    workflowDesc = workflowDesc,
+                    automationTrigger = automationTrigger,
+                    onEditNode = { editingNode = it }
+                )
+            }
+        }
+    }
+
+    // Shared Node Parameter Configuration Bottom Sheet
+    editingNode?.let { node ->
+        var editLabel by remember(node.nodeId) { mutableStateOf(node.label) }
+        var editModel by remember(node.nodeId) { mutableStateOf(node.modelName) }
+        var editPrompt by remember(node.nodeId) { mutableStateOf(node.systemInstruction) }
+        var editTemp by remember(node.nodeId) { mutableFloatStateOf(node.temperatureTenths / 10f) }
+
+        ModalBottomSheet(onDismissRequest = { editingNode = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Configure AI Task Step", style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = {
+                        viewModel.deleteCanvasNode(node.nodeId)
+                        editingNode = null
+                    }) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete node", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = editLabel,
+                    onValueChange = { editLabel = it },
+                    label = { Text("Task Label") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("Select AI Model", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val models = listOf(
+                        "gemini-3.8-flash",
+                        "gemini-3.5-flash-lite",
+                        "gemini-4-argon",
+                        "gemini-nano-banana-2.1",
+                        "claude-sonnet-4-20250514"
+                    )
+                    models.forEach { m ->
+                        FilterChip(
+                            selected = editModel == m,
+                            onClick = { editModel = m },
+                            label = { Text(m) }
+                        )
+                    }
+                }
+
+                Text("Temperature: ${"%.1f".format(editTemp)}", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = editTemp,
+                    onValueChange = { editTemp = it },
+                    valueRange = 0f..1f
+                )
+
+                OutlinedTextField(
+                    value = editPrompt,
+                    onValueChange = { editPrompt = it },
+                    label = { Text("Task Instruction / Prompt Template") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        viewModel.updateNodeConfig(
+                            nodeId = node.nodeId,
+                            label = editLabel,
+                            modelName = editModel,
+                            instruction = editPrompt,
+                            tempTenths = (editTemp * 10f).roundToInt().toLong()
+                        )
+                        editingNode = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Apply Task Settings")
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FreeformNodeGraphPane(
+    viewModel: StudioViewModel,
+    workflowName: String,
+    workflowDesc: String,
+    automationTrigger: String,
+    onEditNode: (WorkflowNodeData) -> Unit
+) {
     val nodes by viewModel.canvasNodes.collectAsStateWithLifecycle()
     val edges by viewModel.canvasEdges.collectAsStateWithLifecycle()
     val nodeStatuses by viewModel.nodeStatuses.collectAsStateWithLifecycle()
@@ -101,19 +286,12 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
     val runState by viewModel.workflowRunState.collectAsStateWithLifecycle()
     val outputBitmap by viewModel.workflowOutputBitmap.collectAsStateWithLifecycle()
     val savedWorkflowsState by viewModel.savedWorkflows.collectAsStateWithLifecycle()
+    val sharedPayload by viewModel.sharedChainPayload.collectAsStateWithLifecycle()
 
     var connectSourceNodeId by remember { mutableStateOf<String?>(null) }
-    var editingNode by remember { mutableStateOf<WorkflowNodeData?>(null) }
-    var testInputPayload by rememberSaveable {
-        mutableStateOf(
-            "48-minute creator stream discussing multi-LLM workflow automation, burning out from daily live streams, and switching to polished off-screen voiceover videos with interactive community Q&A."
-        )
-    }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("workflow_canvas_screen"),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -123,37 +301,15 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                 shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "VISUAL AI STACK ORCHESTRATOR",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = workflowName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = { viewModel.saveCurrentWorkflowToCloud() },
-                            modifier = Modifier.testTag("save_workflow_button")
-                        ) {
-                            Icon(Icons.Default.CloudUpload, contentDescription = "Save workflow", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Save Stack")
-                        }
-                    }
-
+                    Text(
+                        text = "2D VISUAL AI GRAPH ORCHESTRATOR",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     OutlinedTextField(
                         value = workflowName,
                         onValueChange = { viewModel.updateWorkflowMeta(it, workflowDesc, automationTrigger) },
-                        label = { Text("Stack Name") },
+                        label = { Text("Workflow Name") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -195,7 +351,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
             }
         }
 
-        // Saved Cloud Stacks Carousel
         if (savedWorkflowsState is DataState.Success && (savedWorkflowsState as DataState.Success).data.isNotEmpty()) {
             val savedList = (savedWorkflowsState as DataState.Success).data
             item {
@@ -213,7 +368,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
             }
         }
 
-        // Add AI Service Node Palette
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -234,7 +388,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
             }
         }
 
-        // Interactive Drag-and-Drop Visual Graph Canvas
         item {
             val density = LocalDensity.current
             val nodeCardWidthDp = 172.dp
@@ -243,21 +396,15 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
             val nodeHeightPx = with(density) { nodeCardHeightDp.toPx() }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (connectSourceNodeId != null) {
-                            "WIRING MODE: Tap destination node to connect/disconnect wire"
-                        } else {
-                            "DRAG NODES TO ARRANGE • TAP CABLE ICON TO CONNECT • TAP TUNE TO CONFIGURE"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (connectSourceNodeId != null) SignalAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = if (connectSourceNodeId != null) {
+                        "WIRING MODE: Tap destination node to connect/disconnect wire"
+                    } else {
+                        "DRAG NODES TO ARRANGE • TAP CABLE ICON TO CONNECT • TAP TUNE TO CONFIGURE"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (connectSourceNodeId != null) SignalAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Box(
                     modifier = Modifier
@@ -273,7 +420,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                         .horizontalScroll(rememberScrollState())
                 ) {
                     Box(modifier = Modifier.width(680.dp).height(470.dp)) {
-                        // Draw Subtle Dot Grid + Glowing Bezier Wires
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val step = 32.dp.toPx()
                             var gx = step
@@ -325,7 +471,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                             }
                         }
 
-                        // Render Draggable Nodes
                         nodes.forEach { node ->
                             val status = nodeStatuses[node.nodeId] ?: NodeRunStatus.IDLE
                             val isConnectSource = connectSourceNodeId == node.nodeId
@@ -357,7 +502,7 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                                             viewModel.toggleConnectionEdge(src, node.nodeId)
                                             connectSourceNodeId = null
                                         } else {
-                                            editingNode = node
+                                            onEditNode(node)
                                         }
                                     }
                                     .pointerInput(node.nodeId) {
@@ -407,7 +552,7 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                                                 )
                                             }
                                             IconButton(
-                                                onClick = { editingNode = node },
+                                                onClick = { onEditNode(node) },
                                                 modifier = Modifier.size(26.dp)
                                             ) {
                                                 Icon(
@@ -463,7 +608,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
             }
         }
 
-        // Stack Input & Execute Card
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -472,8 +616,8 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("PIPELINE INPUT PAYLOAD", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
-                        value = testInputPayload,
-                        onValueChange = { testInputPayload = it },
+                        value = sharedPayload,
+                        onValueChange = { viewModel.updateSharedChainPayload(it) },
                         label = { Text("Source video notes, transcript, or prompt to feed into root nodes") },
                         minLines = 3,
                         maxLines = 5,
@@ -483,8 +627,8 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                     )
 
                     Button(
-                        onClick = { viewModel.executeVisualStack(testInputPayload) },
-                        enabled = runState !is TaskUiState.Running && testInputPayload.isNotBlank(),
+                        onClick = { viewModel.executeVisualStack(sharedPayload) },
+                        enabled = runState !is TaskUiState.Running && sharedPayload.isNotBlank(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -539,95 +683,6 @@ fun WorkflowCanvasScreen(viewModel: StudioViewModel) {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    // Node Parameter Configuration Bottom Sheet
-    editingNode?.let { node ->
-        var editLabel by remember(node.nodeId) { mutableStateOf(node.label) }
-        var editModel by remember(node.nodeId) { mutableStateOf(node.modelName) }
-        var editPrompt by remember(node.nodeId) { mutableStateOf(node.systemInstruction) }
-        var editTemp by remember(node.nodeId) { mutableFloatStateOf(node.temperatureTenths / 10f) }
-
-        ModalBottomSheet(onDismissRequest = { editingNode = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Configure AI Service Node", style = MaterialTheme.typography.titleLarge)
-                    IconButton(onClick = {
-                        viewModel.deleteCanvasNode(node.nodeId)
-                        editingNode = null
-                    }) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete node", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-
-                OutlinedTextField(
-                    value = editLabel,
-                    onValueChange = { editLabel = it },
-                    label = { Text("Node Label") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text("Select AI Model", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val models = listOf(
-                        "gemini-3.8-flash",
-                        "gemini-3.5-flash-lite",
-                        "gemini-4-argon",
-                        "gemini-nano-banana-2.1",
-                        "claude-sonnet-4-20250514"
-                    )
-                    models.forEach { m ->
-                        FilterChip(
-                            selected = editModel == m,
-                            onClick = { editModel = m },
-                            label = { Text(m) }
-                        )
-                    }
-                }
-
-                Text("Temperature: ${"%.1f".format(editTemp)}", style = MaterialTheme.typography.labelMedium)
-                Slider(
-                    value = editTemp,
-                    onValueChange = { editTemp = it },
-                    valueRange = 0f..1f
-                )
-
-                OutlinedTextField(
-                    value = editPrompt,
-                    onValueChange = { editPrompt = it },
-                    label = { Text("Node Instruction / Prompt Template") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Button(
-                    onClick = {
-                        viewModel.updateNodeConfig(
-                            nodeId = node.nodeId,
-                            label = editLabel,
-                            modelName = editModel,
-                            instruction = editPrompt,
-                            tempTenths = (editTemp * 10f).roundToInt().toLong()
-                        )
-                        editingNode = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Apply Node Settings")
-                }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }

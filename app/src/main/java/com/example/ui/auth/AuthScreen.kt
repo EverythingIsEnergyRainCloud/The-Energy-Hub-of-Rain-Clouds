@@ -321,7 +321,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "FLOWSTACK CREATOR OS",
+                        text = "GATHERING ENERGY IN THE RAINY CLOUDS",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -371,7 +371,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             facingRight = true,
                             pose = if (isLoading) CharacterPose.IDLE_BREATHE else CharacterPose.WAVING_OR_PAW_TAP,
                             mood = welcomeRainMood,
-                            moodReason = if (isLoading) "Verifying Google Sign-In..." else "Welcoming you to FlowStack"
+                            moodReason = if (isLoading) "Verifying Google Sign-In..." else "Welcoming you to Gathering Energy in the Rainy Clouds"
                         )
                         val zeusInst = CharacterStageInstance(
                             profile = HotSpringsTownCast.zeus,

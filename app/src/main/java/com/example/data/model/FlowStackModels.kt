@@ -398,5 +398,45 @@ data class CrewResearchCompilationResult(
     val sourceCount: Int
 )
 
+data class ServiceSubscriptionQuota(
+    val serviceKey: String,
+    val serviceName: String,
+    val tierName: String,
+    val usedUnits: Int,
+    val limitUnits: Int,
+    val unitLabel: String,
+    val resetWindowLabel: String,
+    val isConnected: Boolean,
+    val liveTelemetryNote: String = ""
+) {
+    val remainingUnits: Int get() = (limitUnits - usedUnits).coerceAtLeast(0)
+    val usageFraction: Float
+        get() = if (limitUnits <= 0) 0f else (usedUnits.toFloat() / limitUnits.toFloat()).coerceIn(0f, 1f)
+}
 
-
+@IgnoreExtraProperties
+data class ServiceConnectionSyncDoc(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val geminiTier: String = "Firebase AI Logic • Spark/Blaze",
+    val geminiUsed: Long = 0L,
+    val geminiLimit: Long = 1500L,
+    val youtubeChannelTitle: String = "",
+    val youtubeTier: String = "YouTube Data v3 Standard",
+    val youtubeUsed: Long = 0L,
+    val youtubeLimit: Long = 10000L,
+    val claudeLabel: String = "",
+    val claudeTier: String = "Claude API / Pro",
+    val claudeUsed: Long = 0L,
+    val claudeLimit: Long = 1000L,
+    val sunoHandle: String = "",
+    val sunoTier: String = "Suno Pro (2,500 Credits)",
+    val sunoUsed: Long = 0L,
+    val sunoLimit: Long = 2500L,
+    val sesameHandle: String = "",
+    val sesameTier: String = "Sesame Studio Preview",
+    val sesameUsed: Long = 0L,
+    val sesameLimit: Long = 500L,
+    val connectedProviders: List<String> = emptyList(),
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)

@@ -85,10 +85,11 @@ class StudioViewModel(
     private val repository: FlowStackRepository,
     private val aiService: AiOrchestratorService,
     val currentUserId: String,
-    val currentUserName: String
+    val currentUserName: String,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
-    // --- 1. VISUAL WORKFLOW BUILDER STATE ---
+    // --- 1. VISUAL WORKFLOW BUILDER & DRAG-AND-DROP TASK CHAIN STATE ---
     val savedWorkflows: StateFlow<DataState<List<Workflow>>> =
         repository.observeUserWorkflows(currentUserId).toDataStateFlow("Failed to load workflows")
 
@@ -121,6 +122,14 @@ class StudioViewModel(
 
     private val _workflowOutputBitmap = MutableStateFlow<Bitmap?>(null)
     val workflowOutputBitmap: StateFlow<Bitmap?> = _workflowOutputBitmap.asStateFlow()
+
+    private val _sharedChainPayload = MutableStateFlow(
+        "48-minute creator stream discussing multi-LLM workflow automation, burning out from daily live streams, and switching to polished off-screen voiceover videos with interactive community Q&A."
+    )
+    val sharedChainPayload: StateFlow<String> = _sharedChainPayload.asStateFlow()
+
+    private val _quotaSyncState = MutableStateFlow<TaskUiState>(TaskUiState.Idle)
+    val quotaSyncState: StateFlow<TaskUiState> = _quotaSyncState.asStateFlow()
 
     private var activeRunCount = 0L
 
@@ -286,6 +295,32 @@ class StudioViewModel(
 
     init {
         observeTaskActivityForCharacterMoods()
+        observeCloudServiceSync()
+    }
+
+    private fun observeCloudServiceSync() {
+        val ctx = appContext ?: return
+        AccountConnectionsManager.ensureInitialized(ctx)
+        viewModelScope.launch {
+            repository.observeServiceConnectionSync(currentUserId)
+                .catch { e -> Log.w(TAG, "Service connection sync listener warning", e) }
+                .collect { cloudDoc ->
+                    if (cloudDoc != null) {
+                        AccountConnectionsManager.applyCloudSyncSnapshot(ctx, cloudDoc)
+                    }
+                }
+        }
+    }
+
+    private fun trackUsageAndPushCloud(serviceKey: String, units: Int = 1) {
+        val ctx = appContext ?: return
+        AccountConnectionsManager.recordServiceUsage(ctx, serviceKey, units)
+        viewModelScope.launch {
+            try {
+                repository.upsertServiceConnectionSync(AccountConnectionsManager.toCloudSyncPayload())
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun observeTaskActivityForCharacterMoods() {
@@ -461,6 +496,146 @@ class StudioViewModel(
         }
     }
 
+    fun updateSharedChainPayload(newPayload: String) {
+        _sharedChainPayload.value = newPayload
+    }
+
+    fun sendContentIntoWorkflowChain(sourceLabel: String, contentBody: String) {
+        val merged = "[$sourceLabel]\n${contentBody.trim()}"
+        _sharedChainPayload.value = merged
+        notifyCrewUiAction(
+            uiLabel = "Piped to Task Chain",
+            anchorX = 0.25f,
+            rainQuip = "Routed '$sourceLabel' right into our AI Task Chain!",
+            zeusQuip = "Scent locked—ready to run the chained pipeline!"
+        )
+    }
+
+    /**
+     * Reorders a task from `fromIndex` to `toIndex` via drag-and-drop AND re-wires sequential handoff edges
+     * across the pipeline while preserving any extra branch edges.
+     */
+    fun reorderAndChainTask(fromIndex: Int, toIndex: Int) {
+        val current = _canvasNodes.value.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val moved = current.removeAt(fromIndex)
+        current.add(toIndex, moved)
+
+        // Update 2D canvas coordinates cleanly so 2D graph mode also reflects the new order
+        val repositioned = current.mapIndexed { idx, node ->
+            node.copy(
+                posX = if (idx % 2 == 0) 36.0 else 228.0,
+                posY = 36.0 + idx * 92.0
+            )
+        }
+        _canvasNodes.value = repositioned
+
+        // Rebuild primary sequential chain edges between adjacent tasks
+        val sequentialEdges = repositioned.zipWithNext { a, b ->
+            WorkflowEdgeData(
+                edgeId = "e_seq_${a.nodeId}_${b.nodeId}",
+                fromNodeId = a.nodeId,
+                toNodeId = b.nodeId
+            )
+        }
+        _canvasEdges.value = sequentialEdges.take(25)
+        notifyCrewUiAction(
+            uiLabel = "Chained ${moved.label}",
+            anchorX = 0.34f,
+            rainQuip = "Dragged '${moved.label}' into Step ${toIndex + 1} & chained the handoff!",
+            zeusQuip = "Links snapped together cleanly!"
+        )
+    }
+
+    /**
+     * Chains `sourceNodeId -> targetNodeId` when dragging one task card onto another task card.
+     */
+    fun chainTaskOntoTarget(sourceNodeId: String, targetNodeId: String) {
+        if (sourceNodeId == targetNodeId) return
+        val alreadyExists = _canvasEdges.value.any { it.fromNodeId == sourceNodeId && it.toNodeId == targetNodeId }
+        if (alreadyExists) return
+        if (_canvasEdges.value.size >= 25) return
+
+        // Avoid immediate 2-node cycle if reverse edge existed
+        val cleaned = _canvasEdges.value.filterNot { it.fromNodeId == targetNodeId && it.toNodeId == sourceNodeId }
+        val added = WorkflowEdgeData(
+            edgeId = "e_${UUID.randomUUID().toString().take(6)}",
+            fromNodeId = sourceNodeId,
+            toNodeId = targetNodeId
+        )
+        _canvasEdges.value = cleaned + added
+        val srcLabel = _canvasNodes.value.firstOrNull { it.nodeId == sourceNodeId }?.label ?: "Task"
+        val dstLabel = _canvasNodes.value.firstOrNull { it.nodeId == targetNodeId }?.label ?: "Task"
+        notifyCrewUiAction(
+            uiLabel = "Chained $srcLabel -> $dstLabel",
+            anchorX = 0.42f,
+            rainQuip = "Chained '$srcLabel' straight into '$dstLabel'!",
+            zeusQuip = "Data flows right down the chain now!"
+        )
+    }
+
+    /**
+     * Drops a new AI Service task into the chain right after `afterNodeId` (or at the tail) and wires it automatically.
+     */
+    fun dropServiceTypeIntoChain(type: AiServiceType, afterNodeId: String? = null) {
+        val current = _canvasNodes.value.toMutableList()
+        if (current.size >= 15) return
+        val newId = "n_${UUID.randomUUID().toString().take(6)}"
+        val insertIndex = if (afterNodeId != null) {
+            val idx = current.indexOfFirst { it.nodeId == afterNodeId }
+            if (idx >= 0) idx + 1 else current.size
+        } else {
+            current.size
+        }
+
+        val newNode = WorkflowNodeData(
+            nodeId = newId,
+            serviceType = type.name,
+            label = type.displayName,
+            modelName = type.defaultModel,
+            systemInstruction = type.defaultPrompt,
+            temperatureTenths = 7L,
+            posX = if (insertIndex % 2 == 0) 36.0 else 228.0,
+            posY = 36.0 + insertIndex * 92.0
+        )
+        val prevNode = current.getOrNull(insertIndex - 1)
+        val nextNode = current.getOrNull(insertIndex)
+        current.add(insertIndex, newNode)
+        _canvasNodes.value = current
+
+        _canvasEdges.update { existingEdges ->
+            val mutable = existingEdges.toMutableList()
+            if (prevNode != null && nextNode != null) {
+                mutable.removeAll { it.fromNodeId == prevNode.nodeId && it.toNodeId == nextNode.nodeId }
+            }
+            if (prevNode != null && mutable.size < 25) {
+                mutable.add(WorkflowEdgeData("e_${UUID.randomUUID().toString().take(6)}", prevNode.nodeId, newId))
+            }
+            if (nextNode != null && mutable.size < 25) {
+                mutable.add(WorkflowEdgeData("e_${UUID.randomUUID().toString().take(6)}", newId, nextNode.nodeId))
+            }
+            mutable.take(25)
+        }
+        notifyCrewUiAction(
+            uiLabel = "Chained ${type.displayName}",
+            anchorX = 0.36f,
+            rainQuip = "Dropped ${type.displayName} into the chain!",
+            zeusQuip = "${type.badgeCode} wired & ready!"
+        )
+    }
+
+    fun autoChainAllTasksSequentially() {
+        val nodes = _canvasNodes.value
+        if (nodes.size < 2) return
+        _canvasEdges.value = nodes.zipWithNext { a, b ->
+            WorkflowEdgeData("e_seq_${a.nodeId}_${b.nodeId}", a.nodeId, b.nodeId)
+        }.take(25)
+    }
+
+    fun unlinkEdge(edgeId: String) {
+        _canvasEdges.update { list -> list.filterNot { it.edgeId == edgeId } }
+    }
+
     fun loadWorkflowOntoCanvas(workflow: Workflow) {
         _activeWorkflowId.value = workflow.id
         _workflowName.value = workflow.name
@@ -562,6 +737,10 @@ class StudioViewModel(
                 activeRunCount += 1L
                 _workflowOutputBitmap.value = outBmp
                 _workflowRunState.value = TaskUiState.Success(finalText)
+                val claudeNodes = _canvasNodes.value.count { it.modelName.startsWith("claude") && isAnthropicKeyConfigured() }
+                val geminiNodes = (_canvasNodes.value.size - claudeNodes).coerceAtLeast(1)
+                trackUsageAndPushCloud("gemini", geminiNodes)
+                if (claudeNodes > 0) trackUsageAndPushCloud("claude", claudeNodes)
 
                 // Auto-persist run telemetry if already saved
                 _activeWorkflowId.value?.let { existingId ->
@@ -606,6 +785,7 @@ class StudioViewModel(
                 )
                 _latestOverloadResult.value = analysis
                 _overloadState.value = TaskUiState.Success(analysis.executiveSummary)
+                trackUsageAndPushCloud("gemini", 1)
 
                 if (autoRunWorkflowIfTriggered && _automationTrigger.value == "ON_VIDEO_PICK") {
                     executeVisualStack(
@@ -814,6 +994,8 @@ class StudioViewModel(
                 )
                 SunoPlayerController.addTracksToTop(listOf(item))
                 _sunoTaskState.value = TaskUiState.Success("Composed '${comp.trackTitle}' (${comp.recommendedBpm} BPM).")
+                trackUsageAndPushCloud("gemini", 1)
+                trackUsageAndPushCloud("suno", 10)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1733,18 +1915,71 @@ class StudioViewModel(
             return
         }
         viewModelScope.launch {
-            _youtubeFetchState.value = TaskUiState.Running("Loading videos from your linked YouTube account...")
-            val outcome = AccountConnectionsManager.fetchMyYouTubeAccountVideos(token)
+            _youtubeFetchState.value = TaskUiState.Running("Loading videos & channel stats from YouTube Data API v3...")
+            val outcome = AccountConnectionsManager.fetchMyYouTubeAccountVideos(token, contextForQuota = context)
             outcome.fold(
                 onSuccess = { (channelTitle, videos) ->
-                    AccountConnectionsManager.saveYouTubeConnection(context, token, channelTitle)
                     _youtubeVideos.value = videos
                     _youtubeFetchState.value = TaskUiState.Success("Loaded ${videos.size} video(s) from '$channelTitle'.")
+                    try {
+                        repository.upsertServiceConnectionSync(AccountConnectionsManager.toCloudSyncPayload())
+                    } catch (_: Exception) {
+                    }
                 },
                 onFailure = { err ->
                     _youtubeFetchState.value = TaskUiState.Error(err.localizedMessage ?: "Could not load YouTube videos.")
                 }
             )
+        }
+    }
+
+    /**
+     * Live multi-service subscription & quota synchronization:
+     * 1) Queries Anthropic Claude HTTP rate-limit headers if key is connected
+     * 2) Queries YouTube Data API v3 channel & quota if OAuth token is active
+     * 3) Queries custom accounts (ElevenLabs character quota, GitHub rate limits, Hugging Face PRO, OpenAI)
+     * 4) Persists the unified subscription & quota ledger to Cloud Firestore `/service_connections/{uid}`
+     */
+    fun syncSubscriptionsAndQuotasNow(context: Context) {
+        AccountConnectionsManager.ensureInitialized(context)
+        viewModelScope.launch {
+            _quotaSyncState.value = TaskUiState.Running("Syncing subscriptions, live rate-limit headers & cloud quotas...")
+            val summaryNotes = mutableListOf<String>()
+            try {
+                val claudeKey = AccountConnectionsManager.getActiveAnthropicKey()
+                if (claudeKey.isNotBlank()) {
+                    AccountConnectionsManager.verifyClaudeApiKeyAndSyncQuota(context, claudeKey)
+                        .onSuccess { summaryNotes.add(it) }
+                }
+
+                val ytToken = AccountConnectionsManager.state.value.youtubeAccessToken
+                if (ytToken.isNotBlank()) {
+                    AccountConnectionsManager.fetchMyYouTubeAccountVideos(ytToken, contextForQuota = context)
+                        .onSuccess { (ch, vids) ->
+                            _youtubeVideos.value = vids
+                            summaryNotes.add("YouTube '$ch' (${vids.size} videos)")
+                        }
+                }
+
+                val customAccounts = AccountConnectionsManager.state.value.otherAccounts
+                for (acct in customAccounts) {
+                    AccountConnectionsManager.syncCustomAccountSubscription(context, acct)
+                        .onSuccess { summaryNotes.add(it) }
+                }
+
+                repository.upsertServiceConnectionSync(AccountConnectionsManager.toCloudSyncPayload())
+                val detail = if (summaryNotes.isNotEmpty()) {
+                    summaryNotes.joinToString(" • ")
+                } else {
+                    "Synced Gemini, Suno & Sesame subscription quotas to Cloud Firestore!"
+                }
+                _quotaSyncState.value = TaskUiState.Success(detail)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Subscription/quota sync failed", e)
+                _quotaSyncState.value = TaskUiState.Error(e.localizedMessage ?: "Quota sync encountered an issue.")
+            }
         }
     }
 
@@ -1940,7 +2175,8 @@ class StudioViewModel(
                     repository = FlowStackRepository(db),
                     aiService = AiOrchestratorService(),
                     currentUserId = userId,
-                    currentUserName = userName
+                    currentUserName = userName,
+                    appContext = app.applicationContext
                 )
             }
         }

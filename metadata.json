@@ -1,6 +1,6 @@
 {
-  "name": "FlowStack",
-  "description": "Visual AI workflow stacker, video content overload agent, off-screen voiceover studio, and real-time community Q&A, forums, and polling hub.",
+  "name": "Gathering Energy in the Rainy Clouds",
+  "description": "Visual AI workflow & drag-and-drop task chain studio, connected AI service quota sync, video overload agent, Suno porch jam player, and Hot Springs virtual character explorers.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

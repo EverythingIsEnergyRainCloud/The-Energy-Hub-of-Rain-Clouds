@@ -1,10 +1,12 @@
 <resources>
-    <string name="app_name">FlowStack</string>
-    <string name="auth_headline">Stack AI Services. Reclaim Creator Focus.</string>
-    <string name="auth_subheadline">Build visual LLM pipelines, tame long-video overload with trend extraction and off-screen voiceovers, generate NanoBanana visuals &amp; video clips, and engage your community.</string>
+    <string name="app_name">Gathering Energy in the Rainy Clouds</string>
+    <string name="auth_headline">Gathering Energy in the Rainy Clouds</string>
+    <string name="auth_subheadline">Chain AI tasks with drag-and-drop workflows, sync service subscriptions &amp; quotas, save video links to your Research Vault, jam to Suno stems, and explore with Rain Cloud, Zeus &amp; Charz.</string>
     <string name="sign_in_with_google">Sign in with Google</string>
     <string name="sign_out">Sign out</string>
-    <string name="nav_canvas">Stacker</string>
+    <string name="connected_accounts">Connected Accounts &amp; Quota Sync</string>
+    <string name="research_vault">Research Vault</string>
+    <string name="nav_canvas">Workflows</string>
     <string name="nav_agent">Overload</string>
     <string name="nav_medialab">Media Lab</string>
     <string name="nav_explorer">Explorers</string>

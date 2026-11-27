@@ -435,6 +435,43 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "title", "sourceType", "urlOrUri", "notesOrTranscript", "tags", "createdAt", "updatedAt"]
+    },
+    "ServiceConnectionSync": {
+      "title": "ServiceConnectionSync",
+      "description": "Cloud-synced non-secret account handles, connected service flags, subscription plan tiers, and live quota usage/limits per authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "geminiTier": { "type": "string", "description": "Subscription tier label for Gemini AI Logic." },
+        "geminiUsed": { "type": "integer", "description": "Requests used in current window." },
+        "geminiLimit": { "type": "integer", "description": "Configured quota cap for Gemini." },
+        "youtubeChannelTitle": { "type": "string", "description": "Linked YouTube channel name." },
+        "youtubeTier": { "type": "string", "description": "YouTube Data API v3 quota tier." },
+        "youtubeUsed": { "type": "integer", "description": "YouTube API quota units consumed today." },
+        "youtubeLimit": { "type": "integer", "description": "YouTube API daily unit quota." },
+        "claudeLabel": { "type": "string", "description": "Connected Claude account label." },
+        "claudeTier": { "type": "string", "description": "Claude subscription or API tier." },
+        "claudeUsed": { "type": "integer", "description": "Claude requests/units used." },
+        "claudeLimit": { "type": "integer", "description": "Claude request/token limit." },
+        "sunoHandle": { "type": "string", "description": "Linked Suno creator handle." },
+        "sunoTier": { "type": "string", "description": "Suno plan tier (Free, Pro, Premier)." },
+        "sunoUsed": { "type": "integer", "description": "Suno credits/generations used." },
+        "sunoLimit": { "type": "integer", "description": "Suno plan credit limit." },
+        "sesameHandle": { "type": "string", "description": "Connected Sesame voice handle." },
+        "sesameTier": { "type": "string", "description": "Sesame voice plan tier." },
+        "sesameUsed": { "type": "integer", "description": "Sesame voice turns used." },
+        "sesameLimit": { "type": "integer", "description": "Sesame voice turn quota." },
+        "connectedProviders": { "type": "array", "description": "Bounded list (up to 12) of connected service names." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "geminiTier", "geminiUsed", "geminiLimit",
+        "youtubeChannelTitle", "youtubeTier", "youtubeUsed", "youtubeLimit",
+        "claudeLabel", "claudeTier", "claudeUsed", "claudeLimit",
+        "sunoHandle", "sunoTier", "sunoUsed", "sunoLimit",
+        "sesameHandle", "sesameTier", "sesameUsed", "sesameLimit",
+        "connectedProviders", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -469,6 +506,10 @@
     "/research_items/{itemId}": {
       "schema": "ResearchItem",
       "description": "Creator-owned saved video links and media files for compiling research."
+    },
+    "/service_connections/{userId}": {
+      "schema": "ServiceConnectionSync",
+      "description": "Per-user cloud-synced connected service metadata, subscription tiers, and quota counters."
     }
   }
 }

@@ -67,8 +67,21 @@ abstract class FirestoreEmulatorTestBase {
         auth.signOut()
     }
 
+    protected fun assumeEmulatorRunning() {
+        val reachable = try {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(EMULATOR_HOST, FIRESTORE_PORT), 350)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+        org.junit.Assume.assumeTrue("Firebase Firestore/Auth emulators not running on $EMULATOR_HOST:$FIRESTORE_PORT", reachable)
+    }
+
     // Local unit test helper ONLY (under app/src/test/).
     protected suspend fun signInTestUser(email: String): String = withContext(Dispatchers.IO) {
+        assumeEmulatorRunning()
         withTimeout(AUTH_TIMEOUT_MS) {
             val result = try {
                 auth.signInWithEmailAndPassword(email, DEFAULT_PASSWORD).await()

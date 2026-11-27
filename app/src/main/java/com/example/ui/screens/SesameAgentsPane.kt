@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.accounts.AccountConnectionsManager
 import com.example.data.model.SesameChatTurn
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MintSuccess
@@ -105,11 +106,16 @@ private val SESAME_PERSONAS = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SesameAgentsPane(viewModel: StudioViewModel) {
+fun SesameAgentsPane(
+    viewModel: StudioViewModel,
+    onOpenAccountsSheet: () -> Unit = {},
+    onJumpToTaskChain: () -> Unit = {}
+) {
     val context = LocalContext.current
     val turns by viewModel.sesameTurns.collectAsStateWithLifecycle()
     val taskState by viewModel.sesameTaskState.collectAsStateWithLifecycle()
     val latestOverload by viewModel.latestOverloadResult.collectAsStateWithLifecycle()
+    val accountsState by AccountConnectionsManager.state.collectAsStateWithLifecycle()
 
     var selectedPersonaIndex by rememberSaveable { mutableIntStateOf(0) }
     val activePersona = SESAME_PERSONAS[selectedPersonaIndex]
@@ -228,6 +234,28 @@ fun SesameAgentsPane(viewModel: StudioViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (accountsState.sesameConnected) {
+                                "Sesame Linked: ${accountsState.sesameHandle.ifBlank { "Studio Voice" }} • ${accountsState.sesameUsed}/${accountsState.sesameLimit} turns"
+                            } else {
+                                "Sesame Voice Quota: ${accountsState.sesameUsed}/${accountsState.sesameLimit} studio turns"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (accountsState.sesameConnected) MintSuccess else SignalAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AssistChip(
+                            onClick = onOpenAccountsSheet,
+                            label = { Text(if (accountsState.sesameConnected) "Sync / Manage" else "Connect Sesame") },
+                            modifier = Modifier.testTag("sesame_connect_account_chip")
+                        )
+                    }
+
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -293,6 +321,20 @@ fun SesameAgentsPane(viewModel: StudioViewModel) {
                             },
                             label = { Text("Interview Me Off-Camera") }
                         )
+                        val latestAgentTurn = turns.lastOrNull { !it.isUser }
+                        if (latestAgentTurn != null) {
+                            AssistChip(
+                                onClick = {
+                                    viewModel.sendContentIntoWorkflowChain(
+                                        sourceLabel = "Sesame Voice (${latestAgentTurn.speaker})",
+                                        contentBody = latestAgentTurn.message
+                                    )
+                                    onJumpToTaskChain()
+                                },
+                                label = { Text("Send Reply to Task Chain") },
+                                modifier = Modifier.testTag("sesame_send_to_chain_chip")
+                            )
+                        }
                     }
                 }
             }

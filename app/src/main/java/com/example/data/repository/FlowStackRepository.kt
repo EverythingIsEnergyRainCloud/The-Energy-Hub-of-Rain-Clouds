@@ -683,6 +683,43 @@ class FlowStackRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    // --- 8. CLOUD-SYNCED SERVICE CONNECTIONS, SUBSCRIPTIONS & QUOTAS ---
+    fun observeServiceConnectionSync(userId: String): Flow<com.example.data.model.ServiceConnectionSyncDoc?> =
+        db.collection("service_connections")
+            .document(userId)
+            .snapshots()
+            .map { snap ->
+                if (snap.exists()) {
+                    snap.toObject(
+                        com.example.data.model.ServiceConnectionSyncDoc::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                } else {
+                    null
+                }
+            }
+            .catch { err ->
+                logFlowErrorIfSignedIn(err, userId, OperationType.GET, "service_connections/$userId")
+                throw err
+            }
+
+    suspend fun upsertServiceConnectionSync(payloadWithoutTimestamp: Map<String, Any>) {
+        val uid = requireUserId()
+        val docRef = db.collection("service_connections").document(uid)
+        val fullPayload = payloadWithoutTimestamp.toMutableMap().apply {
+            put("userId", uid)
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+        try {
+            docRef.set(fullPayload).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            throw e
+        }
+    }
+
     private fun logFlowErrorIfSignedIn(
         error: Throwable,
         expectedUid: String,

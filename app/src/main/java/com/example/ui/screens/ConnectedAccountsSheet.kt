@@ -21,11 +21,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MusicNote
@@ -38,12 +41,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -56,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -88,12 +95,13 @@ fun ConnectedAccountsSheet(
     val accountsState by AccountConnectionsManager.state.collectAsStateWithLifecycle()
     val youtubeVideos by viewModel.youtubeVideos.collectAsStateWithLifecycle()
     val youtubeFetchState by viewModel.youtubeFetchState.collectAsStateWithLifecycle()
+    val quotaSyncState by viewModel.quotaSyncState.collectAsStateWithLifecycle()
 
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var isVerifyingClaude by remember { mutableStateOf(false) }
     var isAuthorizingYouTube by remember { mutableStateOf(false) }
 
-    var claudeLabel by rememberSaveable { mutableStateOf(accountsState.claudeAccountLabel.ifBlank { "My Claude Pro / API" }) }
+    var claudeLabel by rememberSaveable { mutableStateOf(accountsState.claudeAccountLabel.ifBlank { "Claude Pro / API" }) }
     var claudeKeyInput by rememberSaveable { mutableStateOf("") }
 
     var sesameHandleInput by rememberSaveable { mutableStateOf(accountsState.sesameHandle) }
@@ -115,7 +123,7 @@ fun ConnectedAccountsSheet(
             AccountConnectionsManager.extractTokenFromResolutionIntent(activity, result.data).fold(
                 onSuccess = { token ->
                     AccountConnectionsManager.saveYouTubeConnection(context, token, "Linked YouTube Account")
-                    statusBanner = "YouTube authorized! Loading your channel & liked videos..."
+                    statusBanner = "YouTube authorized! Syncing channel, videos & quota..."
                     viewModel.refreshLinkedYouTubeVideos(context, overrideAccessToken = token)
                 },
                 onFailure = { err ->
@@ -126,6 +134,8 @@ fun ConnectedAccountsSheet(
             statusBanner = "YouTube consent cancelled. You can retry anytime or paste YouTube URLs directly."
         }
     }
+
+    val quotas = remember(accountsState) { accountsState.buildQuotaList() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -138,24 +148,114 @@ fun ConnectedAccountsSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
+            // 0. Unified Express Login & Subscription / Quota Sync Hub
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "CONNECTED ACCOUNTS & INTEGRATIONS",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ElectricCyan
-                    )
-                    Text(
-                        text = "Link YouTube, Claude, Sesame, Gemini, Suno & Custom Accounts",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    statusBanner?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MintSuccess)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "EXPRESS LOGIN • SUBSCRIPTIONS & QUOTA SYNC",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ElectricCyan
+                        )
+                        Text(
+                            text = "One-tap Google SSO, Clipboard Auto-Detect & Cloud Firestore Quota Sync",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { viewModel.syncSubscriptionsAndQuotasNow(context) },
+                                enabled = quotaSyncState !is TaskUiState.Running,
+                                modifier = Modifier.weight(1f).testTag("sync_all_quotas_button")
+                            ) {
+                                if (quotaSyncState is TaskUiState.Running) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Syncing...")
+                                } else {
+                                    Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Sync Quotas & Plans")
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val res = AccountConnectionsManager.smartConnectFromClipboard(context)
+                                    statusBanner = res.fold(
+                                        onSuccess = { msg ->
+                                            viewModel.syncSubscriptionsAndQuotasNow(context)
+                                            msg
+                                        },
+                                        onFailure = { it.localizedMessage ?: "Nothing detected in clipboard." }
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).testTag("smart_clipboard_connect_button")
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("1-Tap Paste Key")
+                            }
+                        }
+
+                        statusBanner?.let { msg ->
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = MintSuccess)
+                        }
+                        if (quotaSyncState is TaskUiState.Success) {
+                            Text((quotaSyncState as TaskUiState.Success).summary, style = MaterialTheme.typography.labelSmall, color = MintSuccess)
+                        } else if (quotaSyncState is TaskUiState.Error) {
+                            Text((quotaSyncState as TaskUiState.Error).message, style = MaterialTheme.typography.labelSmall, color = SignalAmber)
+                        }
+
+                        // Subscription & Quota Gauges
+                        quotas.forEach { q ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${q.serviceName} • ${q.tierName}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (q.isConnected) MintSuccess else SignalAmber,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${q.usedUnits} / ${q.limitUnits} ${q.unitLabel}",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { q.usageFraction },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = if (q.usageFraction > 0.85f) SignalAmber else ElectricCyan
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(q.liveTelemetryNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
+                                        Text(q.resetWindowLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // 1. YouTube Account Linking & Video Picker
+            // 1. YouTube Account One-Tap Google SSO & Video Picker
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -167,15 +267,17 @@ fun ConnectedAccountsSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = SignalAmber)
                                 Column {
-                                    Text("YouTube Account", style = MaterialTheme.typography.titleMedium)
+                                    Text("YouTube Account (Google OAuth)", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         text = if (accountsState.youtubeLinked) {
-                                            "Linked: ${accountsState.youtubeChannelTitle.ifBlank { "YouTube Channel" }}"
+                                            accountsState.youtubeChannelStatsNote.ifBlank {
+                                                "Linked: ${accountsState.youtubeChannelTitle.ifBlank { "YouTube Channel" }}"
+                                            }
                                         } else {
-                                            "Link Google OAuth (youtube.readonly) to choose videos from your account"
+                                            "1-tap Google SSO for channel uploads, liked videos & 10k/day quota sync"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (accountsState.youtubeLinked) MintSuccess else MaterialTheme.colorScheme.onSurfaceVariant
@@ -229,7 +331,10 @@ fun ConnectedAccountsSheet(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Text(if (accountsState.youtubeLinked) "Refresh My Videos" else "Link YouTube Account")
+                                Text(if (accountsState.youtubeLinked) "Sync Channel & Videos" else "1-Tap Google YouTube Login")
+                            }
+                            OutlinedButton(onClick = { AccountConnectionsManager.openProviderLoginPortal(context, "youtube") }) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open YouTube Studio", modifier = Modifier.size(16.dp))
                             }
                         }
 
@@ -243,10 +348,10 @@ fun ConnectedAccountsSheet(
                             )
                             FilledTonalButton(
                                 onClick = {
-                                    if (quickYouTubeUrl.isNotBlank()) {
-                                        val urlToResolve = quickYouTubeUrl.trim()
+                                    val candidate = quickYouTubeUrl.ifBlank { AccountConnectionsManager.readClipboardText(context) }.trim()
+                                    if (candidate.isNotBlank()) {
                                         quickYouTubeUrl = ""
-                                        viewModel.resolveSingleYouTubeUrl(urlToResolve) { resolved ->
+                                        viewModel.resolveSingleYouTubeUrl(candidate) { resolved ->
                                             viewModel.saveItemToResearchVault(
                                                 title = resolved.title,
                                                 sourceType = "YOUTUBE_VIDEO",
@@ -274,7 +379,7 @@ fun ConnectedAccountsSheet(
 
                         if (youtubeVideos.isNotEmpty()) {
                             Text(
-                                text = "YOUR YOUTUBE VIDEOS (TAP TO SAVE TO RESEARCH VAULT)",
+                                text = "YOUR YOUTUBE VIDEOS (TAP TO SAVE TO VAULT OR SEND TO WORKFLOW)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ElectricCyan
                             )
@@ -283,27 +388,41 @@ fun ConnectedAccountsSheet(
                                     Card(
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.width(230.dp)
+                                        modifier = Modifier.width(235.dp)
                                     ) {
                                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(yt.title, style = MaterialTheme.typography.labelMedium, maxLines = 2)
                                             Text(yt.channelTitle, style = MaterialTheme.typography.labelSmall, color = SignalAmber, maxLines = 1)
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    viewModel.saveItemToResearchVault(
-                                                        title = yt.title,
-                                                        sourceType = "YOUTUBE_VIDEO",
-                                                        urlOrUri = yt.watchUrl,
-                                                        notesOrTranscript = "Channel: ${yt.channelTitle}\n${yt.description}",
-                                                        tags = listOf("youtube", "account-video")
-                                                    )
-                                                    statusBanner = "Saved '${yt.title.take(28)}' to Research Vault!"
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Save to Vault")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        viewModel.saveItemToResearchVault(
+                                                            title = yt.title,
+                                                            sourceType = "YOUTUBE_VIDEO",
+                                                            urlOrUri = yt.watchUrl,
+                                                            notesOrTranscript = "Channel: ${yt.channelTitle}\n${yt.description}",
+                                                            tags = listOf("youtube", "account-video")
+                                                        )
+                                                        statusBanner = "Saved '${yt.title.take(26)}' to Research Vault!"
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Vault")
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        viewModel.sendContentIntoWorkflowChain(
+                                                            "YouTube: ${yt.title}",
+                                                            "Channel: ${yt.channelTitle} (${yt.watchUrl})\n${yt.description}"
+                                                        )
+                                                        statusBanner = "Sent '${yt.title.take(24)}' to Task Chain!"
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text("Chain")
+                                                }
                                             }
                                         }
                                     }
@@ -314,7 +433,7 @@ fun ConnectedAccountsSheet(
                 }
             }
 
-            // 2. Claude Account Connection
+            // 2. Claude Account Connection + Subscription Tier & Live Rate-Limit Header Sync
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -326,11 +445,22 @@ fun ConnectedAccountsSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Claude (Anthropic)", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = if (accountsState.claudeConnected) "Connected (${accountsState.claudeAccountLabel.ifBlank { "Active Key" }})"
-                                    else "Connect your Anthropic API key for Claude Sonnet 4 in Stacker & Code Workbench",
+                                    text = if (accountsState.claudeConnected) {
+                                        accountsState.claudeRateLimitNote.ifBlank {
+                                            "Connected (${accountsState.claudeAccountLabel.ifBlank { "Active Key" }}) • ${accountsState.claudeTier}"
+                                        }
+                                    } else {
+                                        "Get key from Anthropic Console -> 1-Tap Paste -> Syncs real rate-limit headers"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (accountsState.claudeConnected) MintSuccess else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            IconButton(
+                                onClick = { AccountConnectionsManager.openProviderLoginPortal(context, "claude") },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Anthropic Console")
                             }
                             if (accountsState.claudeConnected) {
                                 IconButton(
@@ -341,28 +471,51 @@ fun ConnectedAccountsSheet(
                                 }
                             }
                         }
-                        OutlinedTextField(
-                            value = claudeLabel,
-                            onValueChange = { claudeLabel = it },
-                            label = { Text("Account Label") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = claudeKeyInput,
-                            onValueChange = { claudeKeyInput = it },
-                            label = { Text("Anthropic API Key (sk-ant-...)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth().testTag("claude_api_key_input")
-                        )
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "Claude Free / Tier 1" to 50,
+                                "Claude Pro / Tier 2" to 1000,
+                                "Claude Max / Tier 4" to 4000
+                            ).forEach { (tierLabel, reqCap) ->
+                                FilterChip(
+                                    selected = accountsState.claudeTier == tierLabel,
+                                    onClick = {
+                                        AccountConnectionsManager.updateServiceSubscriptionPlan(context, "claude", tierLabel, reqCap)
+                                        viewModel.syncSubscriptionsAndQuotasNow(context)
+                                    },
+                                    label = { Text(tierLabel) }
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = claudeKeyInput,
+                                onValueChange = { claudeKeyInput = it },
+                                label = { Text("Anthropic API Key (sk-ant-...)") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.weight(1f).testTag("claude_api_key_input")
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    val clip = AccountConnectionsManager.readClipboardText(context)
+                                    if (clip.isNotBlank()) claudeKeyInput = clip
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste Claude key", modifier = Modifier.size(16.dp))
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     if (claudeKeyInput.isNotBlank()) {
                                         AccountConnectionsManager.saveClaudeConnection(context, claudeLabel, claudeKeyInput)
                                         claudeKeyInput = ""
-                                        statusBanner = "Claude account saved!"
+                                        viewModel.syncSubscriptionsAndQuotasNow(context)
+                                        statusBanner = "Claude connected & syncing rate limits!"
                                     }
                                 },
                                 enabled = claudeKeyInput.isNotBlank(),
@@ -375,7 +528,7 @@ fun ConnectedAccountsSheet(
                                     val keyToTest = claudeKeyInput.ifBlank { AccountConnectionsManager.getActiveAnthropicKey() }
                                     isVerifyingClaude = true
                                     scope.launch {
-                                        val res = AccountConnectionsManager.verifyClaudeApiKey(keyToTest)
+                                        val res = AccountConnectionsManager.verifyClaudeApiKeyAndSyncQuota(context, keyToTest)
                                         isVerifyingClaude = false
                                         statusBanner = res.fold(
                                             onSuccess = {
@@ -383,6 +536,7 @@ fun ConnectedAccountsSheet(
                                                     AccountConnectionsManager.saveClaudeConnection(context, claudeLabel, claudeKeyInput)
                                                     claudeKeyInput = ""
                                                 }
+                                                viewModel.syncSubscriptionsAndQuotasNow(context)
                                                 it
                                             },
                                             onFailure = { it.localizedMessage ?: "Claude verification failed." }
@@ -392,14 +546,14 @@ fun ConnectedAccountsSheet(
                                 enabled = !isVerifyingClaude && (claudeKeyInput.isNotBlank() || accountsState.claudeConnected),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(if (isVerifyingClaude) "Verifying..." else "Verify Key")
+                                Text(if (isVerifyingClaude) "Syncing..." else "Verify & Sync Quota")
                             }
                         }
                     }
                 }
             }
 
-            // 3. Gemini, Sesame & Suno Accounts
+            // 3. Gemini, Suno & Sesame Subscription Tiers & Easy Login
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -409,15 +563,33 @@ fun ConnectedAccountsSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MintSuccess)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Gemini Account & Workspace", style = MaterialTheme.typography.titleMedium)
+                                Text("Gemini AI Logic & Google Workspace", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "Signed in as ${accountsState.googleAccountEmail.ifBlank { "Google Account" }} • ${accountsState.geminiWorkspaceLabel}",
+                                    text = "Google SSO: ${accountsState.googleAccountEmail.ifBlank { "Signed In" }} • ${accountsState.geminiTier}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MintSuccess
                                 )
                             }
                             Icon(Icons.Default.CheckCircle, contentDescription = "Gemini Active", tint = MintSuccess)
                         }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "Spark Free (1,500/day)" to 1500,
+                                "Blaze Pay-As-You-Go (10k/day)" to 10000,
+                                "AI Ultra / Studio Pro" to 25000
+                            ).forEach { (plan, cap) ->
+                                FilterChip(
+                                    selected = accountsState.geminiTier == plan,
+                                    onClick = {
+                                        AccountConnectionsManager.updateServiceSubscriptionPlan(context, "gemini", plan, cap)
+                                        viewModel.syncSubscriptionsAndQuotasNow(context)
+                                    },
+                                    label = { Text(plan) }
+                                )
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = geminiLabelInput,
@@ -428,57 +600,47 @@ fun ConnectedAccountsSheet(
                             )
                             FilledTonalButton(onClick = {
                                 AccountConnectionsManager.saveGeminiLabel(context, geminiLabelInput)
-                                statusBanner = "Updated Gemini workspace label."
+                                statusBanner = "Updated Gemini workspace."
                             }) {
-                                Text("Update")
+                                Text("Save")
                             }
                         }
 
-                        // Sesame Account
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = ElectricCyan)
-                            Text(
-                                text = if (accountsState.sesameConnected) "Sesame Connected (${accountsState.sesameHandle})" else "Sesame Voice Account",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (accountsState.sesameConnected) MintSuccess else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = sesameHandleInput,
-                                onValueChange = { sesameHandleInput = it },
-                                label = { Text("Sesame Handle / Studio ID") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = sesameKeyInput,
-                                onValueChange = { sesameKeyInput = it },
-                                label = { Text("Endpoint or Token (Optional)") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                AccountConnectionsManager.saveSesameConnection(context, sesameHandleInput, sesameKeyInput)
-                                sesameKeyInput = ""
-                                statusBanner = "Connected Sesame profile!"
-                            },
-                            enabled = sesameHandleInput.isNotBlank() || sesameKeyInput.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().testTag("save_sesame_account_button")
-                        ) {
-                            Text("Connect Sesame Account")
-                        }
-
-                        // Suno Account
+                        // Suno Account & Subscription Credits
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.MusicNote, contentDescription = null, tint = SignalAmber)
                             Text(
-                                text = if (accountsState.sunoConnected) "Suno Creator Linked (@${accountsState.sunoCreatorHandle.removePrefix("@")})" else "Suno Creator Profile",
+                                text = if (accountsState.sunoConnected) {
+                                    "Suno Linked (@${accountsState.sunoCreatorHandle.removePrefix("@")}) • ${accountsState.sunoTier}"
+                                } else {
+                                    "Suno Music Account & Credit Plan"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (accountsState.sunoConnected) MintSuccess else MaterialTheme.colorScheme.onSurface
+                                color = if (accountsState.sunoConnected) MintSuccess else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
+                            IconButton(
+                                onClick = { AccountConnectionsManager.openProviderLoginPortal(context, "suno") },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Suno account")
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "Suno Basic (50/day)" to 50,
+                                "Suno Pro (2,500 Credits)" to 2500,
+                                "Suno Premier (10,000 Credits)" to 10000
+                            ).forEach { (plan, credits) ->
+                                FilterChip(
+                                    selected = accountsState.sunoTier == plan,
+                                    onClick = {
+                                        AccountConnectionsManager.updateServiceSubscriptionPlan(context, "suno", plan, credits)
+                                        viewModel.syncSubscriptionsAndQuotasNow(context)
+                                    },
+                                    label = { Text(plan) }
+                                )
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
@@ -491,7 +653,8 @@ fun ConnectedAccountsSheet(
                             FilledTonalButton(
                                 onClick = {
                                     AccountConnectionsManager.saveSunoConnection(context, sunoHandleInput)
-                                    statusBanner = "Linked Suno creator handle!"
+                                    viewModel.syncSubscriptionsAndQuotasNow(context)
+                                    statusBanner = "Linked Suno creator handle & synced plan!"
                                 },
                                 enabled = sunoHandleInput.isNotBlank(),
                                 modifier = Modifier.testTag("save_suno_account_button")
@@ -499,11 +662,56 @@ fun ConnectedAccountsSheet(
                                 Text("Link Suno")
                             }
                         }
+
+                        // Sesame Account
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = ElectricCyan)
+                            Text(
+                                text = if (accountsState.sesameConnected) "Sesame Connected (${accountsState.sesameHandle})" else "Sesame Voice Account",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (accountsState.sesameConnected) MintSuccess else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { AccountConnectionsManager.openProviderLoginPortal(context, "sesame") },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Sesame portal")
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = sesameHandleInput,
+                                onValueChange = { sesameHandleInput = it },
+                                label = { Text("Sesame Handle / ID") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = sesameKeyInput,
+                                onValueChange = { sesameKeyInput = it },
+                                label = { Text("Token (Optional)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                AccountConnectionsManager.saveSesameConnection(context, sesameHandleInput, sesameKeyInput)
+                                sesameKeyInput = ""
+                                viewModel.syncSubscriptionsAndQuotasNow(context)
+                                statusBanner = "Connected Sesame profile!"
+                            },
+                            enabled = sesameHandleInput.isNotBlank() || sesameKeyInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().testTag("save_sesame_account_button")
+                        ) {
+                            Text("Connect Sesame Account")
+                        }
                     }
                 }
             }
 
-            // 4. Other Custom Accounts (OpenAI, Hugging Face, ElevenLabs, GitHub, etc.)
+            // 4. Other Custom Accounts with Live Subscription/Quota Probe (ElevenLabs, GitHub, Hugging Face, OpenAI, Perplexity)
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -512,7 +720,13 @@ fun ConnectedAccountsSheet(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.AddLink, contentDescription = null, tint = ElectricCyan)
-                            Text("Connect Other Accounts & APIs", style = MaterialTheme.typography.titleMedium)
+                            Text("Other Accounts (Live Subscription Sync)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = { AccountConnectionsManager.openProviderLoginPortal(context, customProviderInput) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open $customProviderInput portal")
+                            }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("OpenAI", "Hugging Face", "ElevenLabs", "GitHub", "Discord", "Perplexity").forEach { preset ->
@@ -538,14 +752,24 @@ fun ConnectedAccountsSheet(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(
-                            value = customTokenInput,
-                            onValueChange = { customTokenInput = it },
-                            label = { Text("API Key / Token (Optional)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = customTokenInput,
+                                onValueChange = { customTokenInput = it },
+                                label = { Text("API Key / Token (Optional)") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    val clip = AccountConnectionsManager.readClipboardText(context)
+                                    if (clip.isNotBlank()) customTokenInput = clip
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste token", modifier = Modifier.size(16.dp))
+                            }
+                        }
                         Button(
                             onClick = {
                                 AccountConnectionsManager.addOrUpdateCustomAccount(
@@ -556,12 +780,13 @@ fun ConnectedAccountsSheet(
                                 )
                                 customHandleInput = ""
                                 customTokenInput = ""
-                                statusBanner = "Connected $customProviderInput!"
+                                viewModel.syncSubscriptionsAndQuotasNow(context)
+                                statusBanner = "Connected $customProviderInput & syncing subscription!"
                             },
                             enabled = customProviderInput.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().testTag("add_custom_account_button")
                         ) {
-                            Text("Connect $customProviderInput Account")
+                            Text("Connect & Sync $customProviderInput")
                         }
 
                         accountsState.otherAccounts.forEach { acct ->
@@ -575,9 +800,9 @@ fun ConnectedAccountsSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(acct.providerName, style = MaterialTheme.typography.labelLarge, color = MintSuccess)
+                                        Text("${acct.providerName} • ${acct.subscriptionTier}", style = MaterialTheme.typography.labelLarge, color = MintSuccess)
                                         Text(
-                                            text = "${acct.handleOrEndpoint.ifBlank { "Account" }} • ${acct.maskedCredentialPreview}",
+                                            text = "${acct.handleOrEndpoint.ifBlank { "Linked" }} • ${acct.quotaSummary} • ${acct.maskedCredentialPreview}",
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
