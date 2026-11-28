@@ -57,22 +57,39 @@
     .modal-backdrop.open { display: flex; }
     .modal-card {
       background: #14241b; border: 1px solid #38614a; border-radius: 18px;
-      padding: 16px; width: 100%; max-width: 410px; display: flex; flex-direction: column; gap: 10px;
+      padding: 16px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px;
       max-height: 92vh; overflow-y: auto;
     }
     .modal-card h3 { color: #f6c478; font-size: 1.02rem; }
     .preview-box {
       background: repeating-conic-gradient(#1b2e23 0% 25%, #122018 0% 50%) 50% / 18px 18px;
-      border: 1px solid #2f4d3c; border-radius: 12px; height: 185px;
+      border: 1px solid #2f4d3c; border-radius: 12px; height: 180px;
       display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
-    .preview-box img { max-height: 170px; max-width: 92%; object-fit: contain; }
+    .preview-box img { max-height: 165px; max-width: 92%; object-fit: contain; }
     .modal-card label { font-size: 0.76rem; color: #a3baa9; font-weight: 600; margin-bottom: -4px; }
     .slider-row { display: flex; align-items: center; gap: 10px; font-size: 0.78rem; color: #e2ede6; }
     .slider-row input[type="range"] { flex: 1; accent-color: #7dd3a8; }
     .check-line { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #e2ede6; }
     .check-line input { width: 16px; height: 16px; accent-color: #7dd3a8; }
     .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+
+    /* Manage Roster List */
+    .roster-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
+    .roster-item {
+      background: #0f1c15; border: 1px solid #2f4d3c; border-radius: 12px; padding: 9px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .roster-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .roster-thumb {
+      width: 44px; height: 44px; border-radius: 8px; object-fit: contain;
+      background: #1b2e23; border: 1px solid #2f4d3c; flex-shrink: 0;
+    }
+    .roster-meta { min-width: 0; }
+    .roster-meta strong { display: block; font-size: 0.86rem; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .roster-meta span { font-size: 0.73rem; color: #a3baa9; text-transform: capitalize; }
+    .roster-btns { display: flex; gap: 6px; flex-shrink: 0; }
+    .roster-btns button { padding: 6px 9px; font-size: 0.74rem; }
   </style>
 </head>
 <body>
@@ -87,7 +104,7 @@
 <div class="hud-feed" id="live-dialogue">
   <span class="tag">Edge-Safe Photo Cutout Engine</span>
   <strong>Ready for Your Nimbus &amp; Sanctuary Art</strong>
-  <span>Tap <b>"+ Add Photo Creation"</b> below to upload your Nimbus characters, stone buildings, or plants.</span>
+  <span>Tap <b>"+ Add Photo"</b> to upload your Nimbus characters, buildings, or plants—or tap <b>"✎ Manage"</b> anytime to edit or delete existing ones.</span>
 </div>
 
 <div class="hud-bottom">
@@ -95,9 +112,10 @@
     <select id="focus-target" onchange="setCameraFocus(this.value)">
       <option value="center">📷 View: Full Sanctuary</option>
     </select>
-    <button class="gold" onclick="document.getElementById('photo-picker').click()">+ Add Photo Creation</button>
-    <input type="file" id="photo-picker" accept="image/*" style="display:none" onchange="openConfirmModal(event)" />
-    <button onclick="advanceAutonomousBuild()">+ Auto Build</button>
+    <button class="gold" onclick="document.getElementById('photo-picker').click()">+ Add Photo</button>
+    <input type="file" id="photo-picker" accept="image/*" style="display:none" onchange="openCreateModal(event)" />
+    <button class="alt" onclick="openManageModal()">✎ Manage</button>
+    <button onclick="advanceAutonomousBuild()">+ Build</button>
     <button class="alt" onclick="cycleTimeOfDay()">☀ Sky</button>
     <button class="alt" onclick="document.getElementById('mp3-picker').click()">🎵</button>
     <input type="file" id="mp3-picker" accept="audio/*" style="display:none" onchange="playLocalSong(event)" />
@@ -109,12 +127,17 @@
   <audio id="bg-audio" controls style="width:100%; height:26px; display:none;"></audio>
 </div>
 
-<!-- CONFIRMATION & NAMING MODAL -->
+<!-- CONFIRMATION / EDIT MODAL -->
 <div class="modal-backdrop" id="confirm-modal">
   <div class="modal-card">
-    <h3>Confirm &amp; Name Sanctuary Creation</h3>
+    <h3 id="modal-title">Confirm &amp; Name Sanctuary Creation</h3>
     <div class="preview-box">
       <img id="preview-img" alt="Processed preview" />
+    </div>
+
+    <div class="controls-row" style="justify-content: space-between;">
+      <button class="alt" style="flex:1;" onclick="document.getElementById('replace-photo-picker').click()">🔄 Replace Photo</button>
+      <input type="file" id="replace-photo-picker" accept="image/*" style="display:none" onchange="handleReplacePhoto(event)" />
     </div>
 
     <label class="check-line">
@@ -140,8 +163,18 @@
 
     <div class="modal-actions">
       <button class="danger" onclick="closeConfirmModal()">Cancel</button>
-      <button onclick="confirmAndSpawn()">Confirm &amp; Create</button>
+      <button id="modal-submit-btn" onclick="confirmAndSpawn()">Confirm &amp; Create</button>
     </div>
+  </div>
+</div>
+
+<!-- MANAGE / EDIT / DELETE EXISTING CREATIONS MODAL -->
+<div class="modal-backdrop" id="manage-modal">
+  <div class="modal-card">
+    <h3>Manage Sanctuary Creations</h3>
+    <p style="font-size:0.78rem; color:#a3baa9;">Edit cutout sensitivity, rename, swap photos, or remove any creation.</p>
+    <div class="roster-list" id="roster-list"></div>
+    <button class="alt" onclick="closeManageModal()">Done</button>
   </div>
 </div>
 
@@ -155,8 +188,8 @@
 
   if (typeof THREE === 'undefined') {
     document.getElementById('live-dialogue').innerHTML =
-      '<span class="tag">Offline Notice</span><strong>3D Engine Loading</strong><span>Check your internet connection and refresh once so Three.js caches on your device.</span>';
-    throw new Error('Three.js failed to load from CDN');
+      '<span class="tag">Offline Notice</span><strong>3D Engine Loading</strong><span>Check your connection and refresh once so Three.js loads.</span>';
+    throw new Error('Three.js failed to load');
   }
 
   // --- 1. RENDERER & SCENE ---
@@ -404,22 +437,63 @@
   }
   buildSacredStoneStructure(0, -8.5, 'arch');
 
-  // --- 5. EDGE-SAFE FLOOD-FILL CUTOUT (PROTECTS CHARACTER FACES) ---
+  // --- 5. EDGE-SAFE FLOOD-FILL CUTOUT & CREATE / EDIT FLOW ---
   let pendingRawDataUrl = null;
   let pendingProcessedDataUrl = null;
+  let editingEntityId = null;
 
-  function openConfirmModal(event) {
+  function openCreateModal(event) {
     const file = event.target.files[0];
     if (!file) return;
 
+    editingEntityId = null;
+    document.getElementById('modal-title').textContent = 'Confirm & Name Sanctuary Creation';
+    document.getElementById('modal-submit-btn').textContent = 'Confirm & Create';
+
     const cleanDefaultName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
     document.getElementById('creation-name').value = cleanDefaultName;
+    document.getElementById('auto-cutout').checked = true;
+    document.getElementById('bg-tolerance').value = 32;
+    document.getElementById('tol-val').textContent = '32';
 
     const reader = new FileReader();
     reader.onload = function(e) {
       pendingRawDataUrl = e.target.result;
       reprocessPreview();
       document.getElementById('confirm-modal').classList.add('open');
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  function openEditModal(id) {
+    const ent = customEntities.find(e => e.id === id);
+    if (!ent) return;
+
+    closeManageModal();
+    editingEntityId = id;
+    document.getElementById('modal-title').textContent = 'Edit "' + ent.name + '"';
+    document.getElementById('modal-submit-btn').textContent = 'Save Changes';
+
+    document.getElementById('creation-name').value = ent.name;
+    document.getElementById('creation-type').value = ent.type;
+    document.getElementById('auto-cutout').checked = ent.stripBg !== false;
+    const tol = ent.tolerance || 32;
+    document.getElementById('bg-tolerance').value = tol;
+    document.getElementById('tol-val').textContent = String(tol);
+
+    pendingRawDataUrl = ent.rawDataUrl || ent.dataUrl;
+    reprocessPreview();
+    document.getElementById('confirm-modal').classList.add('open');
+  }
+
+  function handleReplacePhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      pendingRawDataUrl = e.target.result;
+      reprocessPreview();
     };
     reader.readAsDataURL(file);
     event.target.value = '';
@@ -510,9 +584,10 @@
     document.getElementById('confirm-modal').classList.remove('open');
     pendingRawDataUrl = null;
     pendingProcessedDataUrl = null;
+    editingEntityId = null;
   }
 
-  // --- 6. SPAWN CONFIRMED 3D CREATIONS ---
+  // --- 6. SPAWN, UPDATE & DELETE 3D CREATIONS ---
   const customEntities = [];
   const entityMap = {};
 
@@ -532,6 +607,45 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(name.slice(0, 22), 256, 65);
     return new THREE.CanvasTexture(c);
+  }
+
+  function removeEntityFromScene(id) {
+    const idx = customEntities.findIndex(e => e.id === id);
+    if (idx === -1) return;
+    const ent = customEntities[idx];
+    scene.remove(ent.group);
+    delete entityMap[id];
+    customEntities.splice(idx, 1);
+
+    if (focusKey === id) {
+      focusKey = 'center';
+      document.getElementById('focus-target').value = 'center';
+    }
+    rebuildFocusDropdown();
+    updateStatsHUD();
+  }
+
+  function deleteCreation(id) {
+    const ent = customEntities.find(e => e.id === id);
+    const label = ent ? ent.name : 'Creation';
+    removeEntityFromScene(id);
+    persistEntities();
+    renderRosterList();
+    updateFeed('Creation Removed', label, 'Removed "' + label + '" from the sanctuary.');
+  }
+
+  function rebuildFocusDropdown() {
+    const sel = document.getElementById('focus-target');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="center">📷 View: Full Sanctuary</option>';
+    customEntities.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      const icon = item.type === 'character' ? '🐾' : item.type === 'building' ? '🏛' : '🌿';
+      opt.textContent = '📷 Follow: ' + icon + ' ' + item.name;
+      sel.appendChild(opt);
+    });
+    if (entityMap[prev]) sel.value = prev;
   }
 
   function spawnConfirmedEntity(item, saveToLocal) {
@@ -607,16 +721,23 @@
     group.position.set(Math.cos(item.angle) * item.radius, 0, Math.sin(item.angle) * item.radius);
     scene.add(group);
 
-    customEntities.push({ id: item.id, name: item.name, type: item.type, dataUrl: item.dataUrl, angle: item.angle, radius: item.radius, speed: item.speed, group: group, sprite: sprite });
+    customEntities.push({
+      id: item.id,
+      name: item.name,
+      type: item.type,
+      dataUrl: item.dataUrl,
+      rawDataUrl: item.rawDataUrl || item.dataUrl,
+      stripBg: item.stripBg !== false,
+      tolerance: item.tolerance || 32,
+      angle: item.angle,
+      radius: item.radius,
+      speed: item.speed,
+      group: group,
+      sprite: sprite
+    });
     entityMap[item.id] = group;
 
-    const sel = document.getElementById('focus-target');
-    const opt = document.createElement('option');
-    opt.value = item.id;
-    const icon = item.type === 'character' ? '🐾' : item.type === 'building' ? '🏛' : '🌿';
-    opt.textContent = '📷 Follow: ' + icon + ' ' + item.name;
-    sel.appendChild(opt);
-
+    rebuildFocusDropdown();
     updateStatsHUD();
     if (saveToLocal) persistEntities();
   }
@@ -625,12 +746,42 @@
     if (!pendingProcessedDataUrl) return;
     const name = document.getElementById('creation-name').value.trim() || 'Sanctuary Creation';
     const type = document.getElementById('creation-type').value;
+    const stripBg = document.getElementById('auto-cutout').checked;
+    const tolerance = parseInt(document.getElementById('bg-tolerance').value, 10) || 32;
+
+    if (editingEntityId) {
+      const existing = customEntities.find(e => e.id === editingEntityId);
+      const keepAngle = existing ? existing.angle : Math.random() * Math.PI * 2;
+      const keepRadius = existing ? existing.radius : (type === 'building' ? 8.5 : 4.5);
+      const id = editingEntityId;
+
+      removeEntityFromScene(id);
+      spawnConfirmedEntity({
+        id: id,
+        name: name,
+        type: type,
+        dataUrl: pendingProcessedDataUrl,
+        rawDataUrl: pendingRawDataUrl,
+        stripBg: stripBg,
+        tolerance: tolerance,
+        angle: keepAngle,
+        radius: keepRadius,
+        speed: type === 'character' ? 0.32 : 0
+      }, true);
+
+      closeConfirmModal();
+      updateFeed('Creation Updated', name, 'Updated "' + name + '" (' + type + ') in your sanctuary.');
+      return;
+    }
 
     const item = {
       id: 'ent_' + Date.now(),
       name: name,
       type: type,
       dataUrl: pendingProcessedDataUrl,
+      rawDataUrl: pendingRawDataUrl,
+      stripBg: stripBg,
+      tolerance: tolerance,
       angle: Math.random() * Math.PI * 2,
       radius: type === 'building' ? (7.5 + Math.random() * 3.5) : (3.2 + Math.random() * 4.8),
       speed: type === 'character' ? (0.26 + Math.random() * 0.14) : 0
@@ -644,7 +795,9 @@
   function persistEntities() {
     try {
       const toSave = customEntities.map(e => ({
-        id: e.id, name: e.name, type: e.type, dataUrl: e.dataUrl, angle: e.angle, radius: e.radius, speed: e.speed
+        id: e.id, name: e.name, type: e.type, dataUrl: e.dataUrl,
+        rawDataUrl: e.rawDataUrl, stripBg: e.stripBg, tolerance: e.tolerance,
+        angle: e.angle, radius: e.radius, speed: e.speed
       }));
       localStorage.setItem('sanctuary_custom_entities_v1', JSON.stringify(toSave));
     } catch (e) {}
@@ -654,6 +807,43 @@
     const saved = JSON.parse(localStorage.getItem('sanctuary_custom_entities_v1') || '[]');
     saved.forEach(item => spawnConfirmedEntity(item, false));
   } catch (e) {}
+
+  // --- MANAGE ROSTER MODAL ---
+  function openManageModal() {
+    renderRosterList();
+    document.getElementById('manage-modal').classList.add('open');
+  }
+
+  function closeManageModal() {
+    document.getElementById('manage-modal').classList.remove('open');
+  }
+
+  function renderRosterList() {
+    const list = document.getElementById('roster-list');
+    if (!customEntities.length) {
+      list.innerHTML = '<p style="text-align:center; color:#a3baa9; padding:18px; font-size:0.84rem;">No custom creations yet. Tap "+ Add Photo" to create your first character, building, or plant.</p>';
+      return;
+    }
+    list.innerHTML = customEntities.map(ent => `
+      <div class="roster-item">
+        <div class="roster-info">
+          <img class="roster-thumb" src="${ent.dataUrl}" alt="" />
+          <div class="roster-meta">
+            <strong>${escapeHtml(ent.name)}</strong>
+            <span>${ent.type}</span>
+          </div>
+        </div>
+        <div class="roster-btns">
+          <button class="alt" onclick="openEditModal('${ent.id}')">Edit</button>
+          <button class="danger" onclick="deleteCreation('${ent.id}')">Delete</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+  }
 
   function updateStatsHUD() {
     document.getElementById('world-stats').textContent = 'Custom Creations: ' + customEntities.length + ' • Builds: ' + stoneBuilds;
