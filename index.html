@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#14231a" />
+  <title>Southern Sanctuary &amp; Nimbus Companions</title>
+  <style>
+    :root {
+      --bg: #111c16; --surface: #192920; --surface-alt: #21362a; --border: #2f4d3c;
+      --text: #f3f7f4; --muted: #a3baa9; --accent: #7dd3a8; --gold: #f6c478; --coral: #f28b7d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; padding-bottom: 110px; }
+    header {
+      padding: 16px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; color: var(--accent); }
+    header span { font-size: 0.78rem; color: var(--gold); }
+    nav { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border-bottom: 1px solid var(--border); }
+    nav button {
+      background: none; border: none; color: var(--muted); padding: 12px 8px; font-size: 0.88rem;
+      font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    nav button.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(125, 211, 168, 0.07); }
+    main { flex: 1; padding: 16px; max-width: 760px; width: 100%; margin: 0 auto; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .badge { display: inline-block; background: rgba(125, 211, 168, 0.14); color: var(--accent); font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; margin-bottom: 6px; }
+    .badge-gold { background: rgba(246, 196, 120, 0.16); color: var(--gold); }
+    .feed-msg { background: var(--bg); border-left: 3px solid var(--accent); padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+    .feed-msg strong { color: var(--gold); font-size: 0.88rem; display: block; margin-bottom: 4px; }
+    .feed-msg p { font-size: 0.9rem; line-height: 1.48; color: #e6efe8; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; width: 100%;
+      background: var(--accent); color: #111c16; font-weight: 700; border: none; border-radius: 10px;
+      padding: 11px 14px; font-size: 0.9rem; cursor: pointer; margin-top: 8px;
+    }
+    .btn-secondary { background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); }
+    input[type="text"], select {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; margin-bottom: 10px;
+    }
+    .evo-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .evo-card { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .evo-card h3 { font-size: 1rem; color: var(--gold); margin-bottom: 2px; }
+    .evo-card small { color: var(--muted); display: block; margin-bottom: 8px; font-size: 0.8rem; }
+    .evo-card p { font-size: 0.88rem; line-height: 1.45; }
+    .player-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #0c1510; border-top: 1px solid var(--border);
+      padding: 10px 16px; z-index: 20; display: flex; flex-direction: column; gap: 6px;
+    }
+    .player-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .player-title { font-size: 0.84rem; font-weight: 600; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .player-controls button {
+      background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Southern Sanctuary</h1>
+  <span>@raincloudeie • Low-Entropy</span>
+</header>
+
+<nav>
+  <button class="active" onclick="switchTab('fellowship', this)">Fellowship</button>
+  <button onclick="switchTab('nimbus', this)">Nimbus Line</button>
+  <button onclick="switchTab('playlist', this)">Suno Radio</button>
+</nav>
+
+<main>
+  <!-- FELLOWSHIP & SELF-GENERATING COMMUNITY TAB -->
+  <section id="tab-fellowship" class="tab-panel active">
+    <div class="card">
+      <span class="badge">Live Sanctuary Atmosphere</span>
+      <p style="font-size: 0.86rem; color: var(--muted); margin-bottom: 12px;">
+        Humid pine woods, ancient oaks, pure artesian mineral waters, and quartz crystal beds. Zero API quotas—runs 100% locally.
+      </p>
+      <div id="community-feed"></div>
+      <button class="btn" onclick="generateFellowshipMoment()">Generate New Sanctuary Moment</button>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <input type="text" id="user-note" placeholder="Share a thought with your neighbors &amp; companions..." style="margin-bottom:0;" />
+        <button class="btn btn-secondary" style="width:auto; margin-top:0;" onclick="postUserMessage()">Post</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- NIMBUS EVOLUTION LINE TAB -->
+  <section id="tab-nimbus" class="tab-panel">
+    <div class="card">
+      <span class="badge badge-gold">Sanctuary Spirit-Companions</span>
+      <h2 style="font-size: 1.05rem; margin-bottom: 6px;">The Nimbus Evolution Line</h2>
+      <p style="font-size: 0.86rem; color: var(--muted); margin-bottom: 12px;">
+        Every evolution retains floppy bunny ears, a fluffy fox tail, tiny dragon wings, bright hazel-green eyes, and marshmallow-soft cuddliness.
+      </p>
+
+      <label style="font-size:0.82rem; color:var(--accent); display:block; margin-bottom:6px;">Test Sanctuary Environment Trigger:</label>
+      <select id="env-trigger" onchange="evolveNimbus()">
+        <option value="base">Base Form — Resting in the Mossy Meadow</option>
+        <option value="dawn">Riding the Dawn Breeze at Sunrise → Puffalope</option>
+        <option value="snacks">Sharing Marshmallows &amp; Star Treats → Nimbunny</option>
+        <option value="sky">Catching First Light Over Quartz Springs → Cloudrake</option>
+        <option value="campfire">Cozying Up by Warm Evening Embers → Mallowdrake</option>
+      </select>
+      <div id="active-nimbus-display" class="evo-card" style="border-color: var(--gold); margin-bottom: 14px;"></div>
+
+      <div class="evo-grid" id="nimbus-roster"></div>
+    </div>
+  </section>
+
+  <!-- SUNO PLAYLIST CURATOR TAB -->
+  <section id="tab-playlist" class="tab-panel">
+    <div class="card">
+      <span class="badge">Persistent Sanctuary Soundtrack</span>
+      <h2 style="font-size: 1.05rem; margin-bottom: 8px;">Curated Tracklist</h2>
+      <input type="text" id="track-title" placeholder="Song Title (e.g., Fire in the Rain)" />
+      <input type="text" id="track-url" placeholder="Direct .mp3 / Suno audio URL" />
+      <button class="btn" onclick="addTrackUrl()">Add Link to Playlist</button>
+
+      <label style="display:block; font-size:0.82rem; color:var(--muted); margin-top:12px; margin-bottom:6px;">Or Load Local .mp3 / .wav Files from Device:</label>
+      <input type="file" id="local-audio" accept="audio/*" multiple onchange="addLocalAudio(event)" style="color:var(--muted); font-size:0.85rem;" />
+
+      <div id="playlist-list" style="margin-top: 14px;"></div>
+    </div>
+  </section>
+</main>
+
+<!-- PERSISTENT DOCKED MUSIC PLAYER -->
+<div class="player-bar">
+  <div class="player-row">
+    <div class="player-title" id="now-playing">No track loaded — Add Suno links or local MP3s in Suno Radio</div>
+    <div class="player-controls">
+      <button onclick="prevTrack()">⏮</button>
+      <button onclick="togglePlay()" id="play-btn">▶ Play</button>
+      <button onclick="nextTrack()">⏭</button>
+    </div>
+  </div>
+  <audio id="audio-player" style="width:100%; height:28px;" controls></audio>
+</div>
+
+<script>
+  const NIMBUS_FORMS = {
+    base: {
+      name: "Nimbus — The Marshmallow Creature",
+      type: "Base Form",
+      trigger: "Starting companion form",
+      desc: "A sunrise-orange bundle of fluff with deep teal floppy bunny ears, a sky-blue fox tail, lilac feet, neon red dragon wings outlined in royal purple, and bright hazel-green eyes."
+    },
+    dawn: {
+      name: "Puffalope — The Cloud Hare",
+      type: "Fairy / Flying",
+      trigger: "Evolves by riding the dawn breeze at sunrise",
+      desc: "Dawn-rose pink fur with a cream belly, long lavender ears that stream like ribbons, and pearl-white wings edged in gold."
+    },
+    snacks: {
+      name: "Nimbunny — The Marshmallow",
+      type: "Fairy / Flying",
+      trigger: "Evolves through a heart full of sweetness and sharing snacks",
+      desc: "Marshmallow-white fur, pastel pink ears and wings, rose-pink feet, and a fluffy cream tail used to stash marshmallows and star treats."
+    },
+    sky: {
+      name: "Cloudrake — The Sunrise Dragon",
+      type: "Dragon / Fairy",
+      trigger: "Evolves by catching the very first light of sunrise",
+      desc: "Pocket-sized golden-yellow dragon with amber ears, rose-gold wings sparkling with morning light, and tiny proud puffs of steam."
+    },
+    campfire: {
+      name: "Mallowdrake — The Ember",
+      type: "Dragon / Fire",
+      trigger: "Evolves by toasting beside warm evening embers",
+      desc: "Deep ember red-orange fur, charcoal ears, glowing coal-like wings, sparks drifting off its coat, and a small flame at the tip of its smoky tail."
+    }
+  };
+
+  const MOMENTS = [
+    { speaker: "Acoustic & Sound-Healing Producer", text: "Just tuned the 432Hz crystal bowls down by the artesian spring. Nimbunny tucked two star treats behind the handpan and dozed off in the moss." },
+    { speaker: "Visual Sanctuary Architect", text: "Caught Puffalope gliding right through the morning mist between the ancient oaks—those gold-edged pearl wings catch the komorebi light like stained glass." },
+    { speaker: "Herbal & Homestead Steward", text: "Fresh wildflower honey, lemon balm tea, and roasted chestnuts are set out on the cedar table. Mallowdrake is keeping the evening campfire embers warm for everyone." },
+    { speaker: "Cloudrake & Nimbus", text: "Cloudrake let out a tiny proud puff of sunrise steam near the quartz crystal beds while base Nimbus hopped alongside the creek." }
+  ];
+
+  let feed = JSON.parse(localStorage.getItem('sanctuary_feed') || 'null') || [MOMENTS[0], MOMENTS[2]];
+  let playlist = JSON.parse(localStorage.getItem('sanctuary_playlist') || '[]');
+  let currentTrackIndex = 0;
+
+  function switchTab(tab, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  function renderFeed() {
+    const el = document.getElementById('community-feed');
+    el.innerHTML = feed.slice(-8).map(m => `
+      <div class="feed-msg">
+        <strong>${m.speaker}</strong>
+        <p>${m.text}</p>
+      </div>
+    `).join('');
+  }
+
+  function generateFellowshipMoment() {
+    const pick = MOMENTS[Math.floor(Math.random() * MOMENTS.length)];
+    feed.push(pick);
+    localStorage.setItem('sanctuary_feed', JSON.stringify(feed));
+    renderFeed();
+  }
+
+  function postUserMessage() {
+    const input = document.getElementById('user-note');
+    const text = input.value.trim();
+    if (!text) return;
+    feed.push({ speaker: "@raincloudeie", text });
+    const reply = MOMENTS[Math.floor(Math.random() * MOMENTS.length)];
+    feed.push(reply);
+    localStorage.setItem('sanctuary_feed', JSON.stringify(feed));
+    input.value = '';
+    renderFeed();
+  }
+
+  function evolveNimbus() {
+    const key = document.getElementById('env-trigger').value;
+    const form = NIMBUS_FORMS[key];
+    document.getElementById('active-nimbus-display').innerHTML = `
+      <span class="badge badge-gold">${form.type}</span>
+      <h3>${form.name}</h3>
+      <small>${form.trigger}</small>
+      <p>${form.desc}</p>
+    `;
+  }
+
+  function renderNimbusRoster() {
+    const el = document.getElementById('nimbus-roster');
+    el.innerHTML = Object.values(NIMBUS_FORMS).map(f => `
+      <div class="evo-card">
+        <span class="badge">${f.type}</span>
+        <h3>${f.name}</h3>
+        <small>${f.trigger}</small>
+        <p>${f.desc}</p>
+      </div>
+    `).join('');
+  }
+
+  function renderPlaylist() {
+    const el = document.getElementById('playlist-list');
+    if (!playlist.length) {
+      el.innerHTML = '<p style="font-size:0.85rem; color:var(--muted);">No tracks added yet.</p>';
+      return;
+    }
+    el.innerHTML = playlist.map((t, i) => `
+      <div class="evo-card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:10px;">
+        <span style="font-size:0.88rem; cursor:pointer; color:${i === currentTrackIndex ? 'var(--gold)' : 'var(--text)'};" onclick="playTrack(${i})">
+          ${i === currentTrackIndex ? '▶ ' : ''}${t.title}
+        </span>
+        <button onclick="removeTrack(${i})" style="background:none; border:none; color:var(--coral); cursor:pointer; font-size:0.8rem;">Remove</button>
+      </div>
+    `).join('');
+  }
+
+  function addTrackUrl() {
+    const title = document.getElementById('track-title').value.trim() || 'Sanctuary Track';
+    const url = document.getElementById('track-url').value.trim();
+    if (!url) return alert('Paste an audio URL first.');
+    playlist.push({ title, url });
+    localStorage.setItem('sanctuary_playlist', JSON.stringify(playlist));
+    document.getElementById('track-title').value = '';
+    document.getElementById('track-url').value = '';
+    renderPlaylist();
+    if (playlist.length === 1) playTrack(0);
+  }
+
+  function addLocalAudio(e) {
+    const files = Array.from(e.target.files);
+    files.forEach(f => {
+      playlist.push({ title: f.name.replace(/\.[^/.]+$/, ''), url: URL.createObjectURL(f) });
+    });
+    renderPlaylist();
+    if (playlist.length === files.length) playTrack(0);
+  }
+
+  function playTrack(index) {
+    if (!playlist[index]) return;
+    currentTrackIndex = index;
+    const player = document.getElementById('audio-player');
+    player.src = playlist[index].url;
+    player.play().catch(() => {});
+    document.getElementById('now-playing').textContent = 'Now Playing: ' + playlist[index].title;
+    renderPlaylist();
+  }
+
+  function togglePlay() {
+    const player = document.getElementById('audio-player');
+    if (player.paused) player.play(); else player.pause();
+  }
+
+  function nextTrack() {
+    if (!playlist.length) return;
+    playTrack((currentTrackIndex + 1) % playlist.length);
+  }
+
+  function prevTrack() {
+    if (!playlist.length) return;
+    playTrack((currentTrackIndex - 1 + playlist.length) % playlist.length);
+  }
+
+  function removeTrack(i) {
+    playlist.splice(i, 1);
+    localStorage.setItem('sanctuary_playlist', JSON.stringify(playlist));
+    renderPlaylist();
+  }
+
+  renderFeed();
+  evolveNimbus();
+  renderNimbusRoster();
+  renderPlaylist();
+</script>
+</body>
+</html>
