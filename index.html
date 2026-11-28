@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0d1812" />
-  <title>Southern Sanctuary — Sovereign Antiquitech World</title>
+  <title>Southern Sanctuary — High-Detail 3D World</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -16,37 +16,38 @@
       display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none;
     }
     .pill {
-      background: rgba(15, 28, 21, 0.84); backdrop-filter: blur(8px);
+      background: rgba(13, 24, 18, 0.85); backdrop-filter: blur(10px);
       border: 1px solid rgba(125, 211, 168, 0.35); border-radius: 999px;
-      padding: 7px 13px; font-size: 0.76rem; color: #7dd3a8; font-weight: 600; pointer-events: auto;
+      padding: 7px 13px; font-size: 0.75rem; color: #7dd3a8; font-weight: 600; pointer-events: auto;
     }
     .pill span { color: #f6c478; }
 
     .hud-feed {
-      position: fixed; top: 54px; left: 12px; right: 12px; max-width: 460px; z-index: 10;
-      background: rgba(15, 28, 21, 0.82); backdrop-filter: blur(8px);
+      position: fixed; top: 52px; left: 12px; right: 12px; max-width: 460px; z-index: 10;
+      background: rgba(13, 24, 18, 0.82); backdrop-filter: blur(10px);
       border: 1px solid rgba(246, 196, 120, 0.25); border-radius: 14px; padding: 10px 14px;
-      font-size: 0.81rem; line-height: 1.42; pointer-events: auto;
+      font-size: 0.8rem; line-height: 1.4; pointer-events: auto;
     }
-    .hud-feed strong { color: #f6c478; display: block; margin-bottom: 3px; font-size: 0.83rem; }
+    .hud-feed strong { color: #f6c478; display: block; margin-bottom: 2px; font-size: 0.82rem; }
     .hud-feed .tag {
-      display: inline-block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em;
+      display: inline-block; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em;
       background: rgba(125, 211, 168, 0.16); color: #7dd3a8; padding: 2px 7px; border-radius: 6px; margin-bottom: 4px;
     }
 
     .hud-bottom {
       position: fixed; bottom: 12px; left: 12px; right: 12px; z-index: 10;
-      background: rgba(15, 28, 21, 0.88); backdrop-filter: blur(10px);
+      background: rgba(13, 24, 18, 0.9); backdrop-filter: blur(12px);
       border: 1px solid rgba(125, 211, 168, 0.3); border-radius: 16px; padding: 11px;
       display: flex; flex-direction: column; gap: 8px;
     }
     .controls-row { display: flex; gap: 6px; overflow-x: auto; }
     select, input[type="text"], button {
       background: #192b21; color: #f3f7f4; border: 1px solid #2f4d3c;
-      border-radius: 10px; padding: 8px 10px; font-size: 0.79rem;
+      border-radius: 10px; padding: 8px 10px; font-size: 0.78rem;
     }
     button { background: #7dd3a8; color: #0d1812; font-weight: 700; border: none; cursor: pointer; white-space: nowrap; }
     button.alt { background: #21362a; color: #f3f7f4; border: 1px solid #2f4d3c; }
+    button.gold { background: #f6c478; color: #0d1812; }
   </style>
 </head>
 <body>
@@ -55,27 +56,30 @@
 
 <div class="hud-top">
   <div class="pill">Sanctuary • <span id="time-label">Golden Dawn</span></div>
-  <div class="pill" id="world-stats">Stone Builds: 1 • Cymatics: Active</div>
+  <div class="pill" id="world-stats">Cast: 8 • Builds: 1</div>
 </div>
 
 <div class="hud-feed" id="live-dialogue">
-  <span class="tag">Autonomous Rediscovery Charter</span>
-  <strong>Sovereign Antiquitech &amp; Sacred Geometry</strong>
-  <span>The community builds autonomously—rediscovering megalithic stone geometry, cymatic water resonance, and suppressed earth-symbiotic technologies. Your input below is always optional.</span>
+  <span class="tag">High-Detail Sanctuary World</span>
+  <strong>Full Nimbus Cast + Sacred Geometry</strong>
+  <span>All 5 Nimbus evolutions (Nimbus, Puffalope, Nimbunny, Cloudrake, Mallowdrake) roam independently alongside your 3 neighbors. Upload your own character pictures below!</span>
 </div>
 
 <div class="hud-bottom">
   <div class="controls-row">
-    <select id="nimbus-evo" onchange="setNimbusEvolution(this.value)">
-      <option value="base">Nimbus (Base Marshmallow)</option>
-      <option value="dawn">Puffalope (Dawn Breeze)</option>
-      <option value="snacks">Nimbunny (Sweetness &amp; Snacks)</option>
-      <option value="sky">Cloudrake (Sunrise First Light)</option>
-      <option value="campfire">Mallowdrake (Warm Campfire)</option>
+    <select id="focus-target" onchange="setCameraFocus(this.value)">
+      <option value="center">📷 View: Full Sanctuary</option>
+      <option value="nimbus">📷 Follow: Nimbus (Base)</option>
+      <option value="puffalope">📷 Follow: Puffalope (Dawn Hare)</option>
+      <option value="nimbunny">📷 Follow: Nimbunny (Marshmallow)</option>
+      <option value="cloudrake">📷 Follow: Cloudrake (Sky Dragon)</option>
+      <option value="mallowdrake">📷 Follow: Mallowdrake (Ember)</option>
     </select>
-    <button onclick="advanceAutonomousBuild()">+ Advance Discovery</button>
+    <button onclick="advanceAutonomousBuild()">+ Build</button>
+    <button class="gold" onclick="document.getElementById('char-img-input').click()">🖼 Upload Character Art</button>
+    <input type="file" id="char-img-input" accept="image/*" multiple style="display:none" onchange="uploadCustomCharacters(event)" />
     <button class="alt" onclick="cycleTimeOfDay()">☀ Sky</button>
-    <button class="alt" onclick="document.getElementById('mp3-picker').click()">🎵 Music</button>
+    <button class="alt" onclick="document.getElementById('mp3-picker').click()">🎵</button>
     <input type="file" id="mp3-picker" accept="audio/*" style="display:none" onchange="playLocalSong(event)" />
   </div>
   <div class="controls-row">
@@ -86,136 +90,264 @@
 </div>
 
 <script>
-  // --- 1. THREE.JS 3D SANCTUARY SCENE ---
+  // --- 1. HIGH-RESOLUTION WEBGL RENDERER & SHADOWS ---
   const canvas = document.getElementById('world-canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3)); // Sharp high-DPI rendering
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x162821);
-  scene.fog = new THREE.FogExp2(0x162821, 0.02);
+  scene.fog = new THREE.FogExp2(0x162821, 0.018);
 
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
-  let camAngle = 0.65, camHeight = 9.5, camDist = 19;
+  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
+  let camAngle = 0.65, camHeight = 8.5, camDist = 17;
+  let focusKey = 'center';
 
-  const hemiLight = new THREE.HemisphereLight(0xffe6b3, 0x1b3326, 1.15);
+  // --- 2. PROCEDURAL HIGH-DETAIL TEXTURE GENERATOR ---
+  function createProceduralTexture(type) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+
+    if (type === 'grass') {
+      ctx.fillStyle = '#1e3a29';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 9000; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#284d37' : '#162c1f';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 6);
+      }
+      for (let i = 0; i < 180; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#f6c478' : '#a7f3d0';
+        ctx.beginPath(); ctx.arc(Math.random() * 512, Math.random() * 512, 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (type === 'stone') {
+      ctx.fillStyle = '#787c82';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 6000; i++) {
+        const v = 95 + Math.floor(Math.random() * 60);
+        ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+      }
+      ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 3;
+      for (let y = 0; y < 512; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+        const offset = (y / 64) % 2 === 0 ? 0 : 64;
+        for (let x = offset; x < 512; x += 128) {
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 64); ctx.stroke();
+        }
+      }
+    } else if (type === 'bark') {
+      ctx.fillStyle = '#3e2723';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 1500; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#281815' : '#5d4037';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 28);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (type === 'grass') tex.repeat.set(14, 14);
+    return tex;
+  }
+
+  const grassTex = createProceduralTexture('grass');
+  const stoneTex = createProceduralTexture('stone');
+  const barkTex = createProceduralTexture('bark');
+
+  // --- 3. LIGHTING & ENVIRONMENT ---
+  const hemiLight = new THREE.HemisphereLight(0xffe6b3, 0x1b3326, 0.95);
   scene.add(hemiLight);
-  const sunLight = new THREE.DirectionalLight(0xffd28a, 1.25);
-  sunLight.position.set(15, 26, 10);
+
+  const sunLight = new THREE.DirectionalLight(0xffd28a, 1.35);
+  sunLight.position.set(16, 28, 12);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 1;
+  sunLight.shadow.camera.far = 70;
+  const d = 24;
+  sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
   scene.add(sunLight);
 
-  // Mossy Earth Clearing
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(48, 48),
-    new THREE.MeshStandardMaterial({ color: 0x203b2b, roughness: 0.92 })
+    new THREE.CircleGeometry(50, 64),
+    new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.88 })
   );
   ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   scene.add(ground);
 
-  // Cymatic Artesian Mineral Spring (Center-Left)
+  // Sacred Stone Flagstone Plaza
+  const plaza = new THREE.Mesh(
+    new THREE.RingGeometry(2.2, 6.8, 32),
+    new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8 })
+  );
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.y = 0.02;
+  plaza.receiveShadow = true;
+  scene.add(plaza);
+
+  // Cymatic Artesian Mineral Spring + Stone Rim
+  const springRim = new THREE.Mesh(
+    new THREE.TorusGeometry(4.4, 0.28, 12, 48),
+    new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.7 })
+  );
+  springRim.rotation.x = Math.PI / 2;
+  springRim.position.set(-5.2, 0.12, -2.5);
+  springRim.castShadow = true; springRim.receiveShadow = true;
+  scene.add(springRim);
+
   const spring = new THREE.Mesh(
-    new THREE.CircleGeometry(4.6, 36),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, roughness: 0.18, metalness: 0.35 })
+    new THREE.CircleGeometry(4.35, 48),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, roughness: 0.12, metalness: 0.45 })
   );
   spring.rotation.x = -Math.PI / 2;
-  spring.position.set(-4.5, 0.03, -2.5);
+  spring.position.set(-5.2, 0.05, -2.5);
   scene.add(spring);
 
-  // Glowing Cymatic Standing-Wave Rings on the Water
   const cymaticRings = [];
-  for (let r = 1; r <= 3; r++) {
+  for (let r = 1; r <= 4; r++) {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(r * 1.1, r * 1.1 + 0.08, 32),
-      new THREE.MeshBasicMaterial({ color: 0xa5f3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+      new THREE.RingGeometry(r * 0.9, r * 0.9 + 0.06, 48),
+      new THREE.MeshBasicMaterial({ color: 0xa5f3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(-4.5, 0.06, -2.5);
+    ring.position.set(-5.2, 0.08, -2.5);
     scene.add(ring);
     cymaticRings.push(ring);
   }
 
-  // Campfire Hearth
-  const fireBase = new THREE.Mesh(
-    new THREE.ConeGeometry(0.85, 1.35, 7),
-    new THREE.MeshBasicMaterial({ color: 0xff6b35 })
-  );
-  fireBase.position.set(4.5, 0.68, 3.2);
-  scene.add(fireBase);
-  const fireLight = new THREE.PointLight(0xff7b39, 2.2, 15);
-  fireLight.position.set(4.5, 1.8, 3.2);
+  // Stone-Ringed Campfire Hearth
+  const hearthGroup = new THREE.Group();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 1), new THREE.MeshStandardMaterial({ map: stoneTex }));
+    stone.position.set(Math.cos(a) * 1.15, 0.15, Math.sin(a) * 1.15);
+    stone.castShadow = true;
+    hearthGroup.add(stone);
+  }
+  const fireBase = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.3, 9), new THREE.MeshBasicMaterial({ color: 0xff6b35 }));
+  fireBase.position.y = 0.65;
+  hearthGroup.add(fireBase);
+  hearthGroup.position.set(4.8, 0, 3.2);
+  scene.add(hearthGroup);
+
+  const fireLight = new THREE.PointLight(0xff7b39, 2.4, 16);
+  fireLight.position.set(4.8, 1.9, 3.2);
   scene.add(fireLight);
 
-  // --- 2. PROCEDURAL NATURE & SACRED-GEOMETRY ANTIQUITECH BUILDERS ---
+  // Floating Ambient Light Motes (Fireflies / Ether Sparks)
+  const moteGeo = new THREE.BufferGeometry();
+  const moteCount = 140;
+  const motePos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount * 3; i += 3) {
+    motePos[i] = (Math.random() - 0.5) * 34;
+    motePos[i + 1] = 0.5 + Math.random() * 6;
+    motePos[i + 2] = (Math.random() - 0.5) * 34;
+  }
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xfde68a, size: 0.14, transparent: true, opacity: 0.85 }));
+  scene.add(motes);
+
+  // --- 4. INTRICATE TREES, CRYSTALS & SACRED STONE ARCHITECTURE ---
   let stoneBuilds = 0;
 
-  function spawnTree(x, z) {
+  function spawnDetailedTree(x, z) {
     const group = new THREE.Group();
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.36, 2.3, 7),
-      new THREE.MeshStandardMaterial({ color: 0x4a3525 })
+      new THREE.CylinderGeometry(0.18, 0.38, 2.4, 10),
+      new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.9 })
     );
-    trunk.position.y = 1.15;
-    const canopy = new THREE.Mesh(
-      new THREE.ConeGeometry(1.55, 3.7, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2b583a, roughness: 0.82 })
-    );
-    canopy.position.y = 3.5;
-    group.add(trunk, canopy);
+    trunk.position.y = 1.2; trunk.castShadow = true; trunk.receiveShadow = true;
+    group.add(trunk);
+
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x265336, roughness: 0.78 });
+    for (let tier = 0; tier < 3; tier++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.65 - tier * 0.35, 2.1, 10), leafMat);
+      cone.position.y = 2.6 + tier * 1.15;
+      cone.castShadow = true; cone.receiveShadow = true;
+      group.add(cone);
+    }
     group.position.set(x, 0, z);
+    const s = 0.85 + Math.random() * 0.45;
+    group.scale.set(s, s, s);
     scene.add(group);
   }
 
-  function spawnCrystal(x, z) {
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.55, 0),
-      new THREE.MeshStandardMaterial({ color: 0xf5d0fe, emissive: 0x701a75, roughness: 0.15 })
-    );
-    crystal.position.set(x, 0.5, z);
-    crystal.scale.set(0.7, 1.65, 0.7);
-    scene.add(crystal);
+  function spawnCrystalCluster(x, z) {
+    const cluster = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, emissive: 0x701a75, roughness: 0.12, metalness: 0.2 });
+    for (let i = 0; i < 4; i++) {
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), mat);
+      shard.position.set((Math.random() - 0.5) * 0.6, 0.35 + i * 0.1, (Math.random() - 0.5) * 0.6);
+      shard.scale.set(0.65, 1.5 + Math.random() * 0.8, 0.65);
+      shard.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 3, (Math.random() - 0.5) * 0.4);
+      shard.castShadow = true;
+      cluster.add(shard);
+    }
+    cluster.position.set(x, 0, z);
+    scene.add(cluster);
   }
 
-  // Procedural Megalithic Stone Arch & Sacred-Geometry Spire
   function buildSacredStoneStructure(x, z, type) {
     const group = new THREE.Group();
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.75 });
-    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.25 });
-    const quartzMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x0284c7, roughness: 0.15 });
+    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.72 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.22 });
+    const quartzMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x0284c7, roughness: 0.1 });
+
+    // Stepped Sacred Plinth Base
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.35, 2.2), stoneMat);
+    plinth.position.y = 0.175; plinth.castShadow = true; plinth.receiveShadow = true;
+    group.add(plinth);
 
     if (type === "arch") {
-      const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.8, 0.65), stoneMat);
-      pillarL.position.set(-1.1, 1.4, 0);
-      const pillarR = pillarL.clone();
-      pillarR.position.x = 1.1;
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.55, 0.8), stoneMat);
-      lintel.position.set(0, 3.05, 0);
-      const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), quartzMat);
-      keystone.position.set(0, 3.65, 0);
-      group.add(pillarL, pillarR, lintel, keystone);
+      [-1.15, 1.15].forEach(px => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.8, 12), stoneMat);
+        col.position.set(px, 1.7, 0); col.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.95), stoneMat);
+        cap.position.set(px, 3.15, 0); cap.castShadow = true;
+        group.add(col, cap);
+      });
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.55, 0.9), stoneMat);
+      lintel.position.set(0, 3.55, 0); lintel.castShadow = true;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 10, 28), copperMat);
+      ring.position.set(0, 3.55, 0.48);
+      const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), quartzMat);
+      keystone.position.set(0, 4.25, 0);
+      group.add(lintel, ring, keystone);
     } else if (type === "spire") {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.25, 1.2, 8), stoneMat);
-      base.position.y = 0.6;
-      const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.65, 3.4, 8), stoneMat);
-      obelisk.position.y = 2.9;
-      const copperCoil = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.07, 8, 24), copperMat);
-      copperCoil.rotation.x = Math.PI / 2;
-      copperCoil.position.y = 4.2;
-      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), quartzMat);
-      apex.position.y = 4.95;
-      group.add(base, obelisk, copperCoil, apex);
+      const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.2, 1.4, 8), stoneMat);
+      tier1.position.y = 1.0; tier1.castShadow = true;
+      const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.72, 3.2, 8), stoneMat);
+      tier2.position.y = 3.2; tier2.castShadow = true;
+      for (let c = 0; c < 3; c++) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.62 - c * 0.12, 0.055, 8, 28), copperMat);
+        coil.rotation.x = Math.PI / 2;
+        coil.position.y = 2.6 + c * 0.85;
+        group.add(coil);
+      }
+      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), quartzMat);
+      apex.position.y = 5.3;
+      group.add(tier1, tier2, apex);
     } else {
-      // Octagonal Stone & Electroculture Garden Ring
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const block = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 0.45), stoneMat);
-        block.position.set(Math.cos(a) * 1.8, 0.37, Math.sin(a) * 1.8);
-        block.rotation.y = -a;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 0.45), stoneMat);
+        block.position.set(Math.cos(a) * 1.75, 0.6, Math.sin(a) * 1.75);
+        block.rotation.y = -a; block.castShadow = true;
         group.add(block);
       }
-      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.4, 8), copperMat);
-      antenna.position.y = 1.2;
-      group.add(antenna);
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.09, 2.8, 10), copperMat);
+      antenna.position.y = 1.5;
+      const spiral = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 8, 24), copperMat);
+      spiral.rotation.x = Math.PI / 2; spiral.position.y = 2.4;
+      group.add(antenna, spiral);
     }
 
     group.position.set(x, 0, z);
@@ -224,90 +356,208 @@
     stoneBuilds++;
   }
 
-  // Initial Woods, Crystals & First Sacred Stone Arch
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    const r = 11 + Math.random() * 18;
-    spawnTree(Math.cos(a) * r, Math.sin(a) * r);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    const r = 12 + Math.random() * 19;
+    spawnDetailedTree(Math.cos(a) * r, Math.sin(a) * r);
   }
-  for (let i = 0; i < 9; i++) {
-    spawnCrystal(-4.5 + (Math.random() - 0.5) * 8, -2.5 + (Math.random() - 0.5) * 8);
+  for (let i = 0; i < 8; i++) {
+    spawnCrystalCluster(-5.2 + (Math.random() - 0.5) * 8.5, -2.5 + (Math.random() - 0.5) * 8.5);
   }
-  buildSacredStoneStructure(0, -7.5, "arch");
+  buildSacredStoneStructure(0, -8.2, "arch");
 
-  // --- 3. AUTONOMOUS NEIGHBORS & NIMBUS COMPANION ---
-  const neighbors = [];
-  [0xf6c478, 0x7dd3a8, 0xf28b7d].forEach((col, idx) => {
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.45, 1.5, 12),
-      new THREE.MeshStandardMaterial({ color: col })
-    );
-    body.position.set((idx - 1) * 3, 0.75, 1.5);
-    scene.add(body);
-    neighbors.push({ mesh: body, angle: idx * 2.1, speed: 0.24 + idx * 0.05 });
+  // --- 5. ALL 5 NIMBUS EVOLUTIONS AS SEPARATE LIVING CHARACTERS ---
+  const creatureMap = {};
+  const animatedCreatures = [];
+
+  function createNimbusCharacter(cfg) {
+    const group = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: cfg.body, roughness: 0.42 });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: cfg.belly, roughness: 0.5 });
+    const earMat = new THREE.MeshStandardMaterial({ color: cfg.ear, roughness: 0.45 });
+    const wingMat = new THREE.MeshStandardMaterial({ color: cfg.wing, emissive: cfg.wingGlow || 0x000000, emissiveIntensity: 0.25, side: THREE.DoubleSide });
+    const tailMat = new THREE.MeshStandardMaterial({ color: cfg.tail, roughness: 0.4 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x14532d });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    // Fluffy Body + Belly Patch
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 20), bodyMat);
+    torso.scale.set(1, 1.08, 0.95); torso.castShadow = true;
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 16), bellyMat);
+    belly.position.set(0, -0.06, 0.34);
+    group.add(torso, belly);
+
+    // Big Expressive Hazel-Green Eyes
+    [-0.22, 0.22].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), eyeMat);
+      eye.position.set(ex, 0.16, 0.54);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), pupilMat);
+      shine.position.set(ex + 0.03, 0.19, 0.63);
+      group.add(eye, shine);
+    });
+
+    // Floppy Bunny Ears (extra long streaming ribbons for Puffalope)
+    const earLen = cfg.longEars ? 1.15 : 0.78;
+    const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, earLen, 10), earMat);
+    earL.position.set(-0.28, 0.65 + (cfg.longEars ? 0.15 : 0), -0.05);
+    earL.rotation.set(-0.2, 0, 0.35); earL.castShadow = true;
+    const earR = earL.clone();
+    earR.position.x = 0.28; earR.rotation.z = -0.35;
+    group.add(earL, earR);
+
+    // Tiny Dragon Wings
+    const wingL = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.72, 4), wingMat);
+    wingL.position.set(-0.62, 0.2, -0.15);
+    wingL.rotation.set(0, 0, Math.PI / 2.2);
+    const wingR = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.72, 4), wingMat);
+    wingR.position.set(0.62, 0.2, -0.15);
+    wingR.rotation.set(0, 0, -Math.PI / 2.2);
+    group.add(wingL, wingR);
+
+    // Fluffy Fox Tail (+ Flame Tip for Mallowdrake)
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 14), tailMat);
+    tail.scale.set(0.85, 0.85, 1.35);
+    tail.position.set(0, -0.08, -0.68);
+    group.add(tail);
+
+    if (cfg.flameTail) {
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 8), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+      flame.position.set(0, 0.18, -0.95);
+      flame.rotation.x = -0.4;
+      group.add(flame);
+    }
+
+    group.position.set(Math.cos(cfg.startAngle) * cfg.radius, cfg.baseHeight, Math.sin(cfg.startAngle) * cfg.radius);
+    scene.add(group);
+
+    const record = {
+      key: cfg.key,
+      name: cfg.name,
+      group,
+      wingL,
+      wingR,
+      angle: cfg.startAngle,
+      radius: cfg.radius,
+      speed: cfg.speed,
+      baseHeight: cfg.baseHeight,
+      bobSpeed: cfg.bobSpeed
+    };
+    creatureMap[cfg.key] = group;
+    animatedCreatures.push(record);
+  }
+
+  // Spawn All 5 Distinct Evolutions Simultaneously
+  createNimbusCharacter({
+    key: 'nimbus', name: 'Nimbus (Base)',
+    body: 0xff8c42, belly: 0xffedd5, ear: 0x0d9488, wing: 0xef4444, tail: 0x38bdf8,
+    startAngle: 0.2, radius: 3.8, speed: 0.35, baseHeight: 0.95, bobSpeed: 3.4
+  });
+  createNimbusCharacter({
+    key: 'puffalope', name: 'Puffalope (Dawn Hare)',
+    body: 0xf9a8d4, belly: 0xfffbeb, ear: 0xc084fc, wing: 0xffffff, wingGlow: 0xfef08a, tail: 0xfef08a,
+    longEars: true, startAngle: 1.5, radius: 6.2, speed: 0.28, baseHeight: 2.3, bobSpeed: 2.2
+  });
+  createNimbusCharacter({
+    key: 'nimbunny', name: 'Nimbunny (Marshmallow)',
+    body: 0xfffbeb, belly: 0xffffff, ear: 0xf472b6, wing: 0xfbcfe8, tail: 0xfde68a,
+    startAngle: 2.8, radius: 4.9, speed: 0.31, baseHeight: 0.85, bobSpeed: 4.1
+  });
+  createNimbusCharacter({
+    key: 'cloudrake', name: 'Cloudrake (Sky Dragon)',
+    body: 0xfacc15, belly: 0xfef9c3, ear: 0xd97706, wing: 0xfb7185, wingGlow: 0xfda4af, tail: 0xf97316,
+    startAngle: 4.1, radius: 7.4, speed: 0.42, baseHeight: 3.1, bobSpeed: 2.6
+  });
+  createNimbusCharacter({
+    key: 'mallowdrake', name: 'Mallowdrake (Ember)',
+    body: 0xc2410c, belly: 0xfed7aa, ear: 0x27272a, wing: 0xf97316, wingGlow: 0xea580c, tail: 0x78350f,
+    flameTail: true, startAngle: 5.3, radius: 3.2, speed: 0.26, baseHeight: 0.9, bobSpeed: 3.0
   });
 
-  const nimbus = new THREE.Group();
-  const nimbusBodyMat = new THREE.MeshStandardMaterial({ color: 0xff8c42, roughness: 0.5 });
-  const nimbusEarMat = new THREE.MeshStandardMaterial({ color: 0x0d9488 });
-  const nimbusWingMat = new THREE.MeshStandardMaterial({ color: 0xef4444, side: THREE.DoubleSide });
-  const nimbusTailMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+  // --- 6. DETAILED 3D NEIGHBORS ---
+  const neighbors = [];
+  const neighborSpecs = [
+    { name: "Acoustic Producer", robe: 0xd97706, hood: 0xfde68a, angle: 0.8 },
+    { name: "Visual Architect", robe: 0x059669, hood: 0xa7f3d0, angle: 2.9 },
+    { name: "Herbal Steward", robe: 0xbe123c, hood: 0xfecdd3, angle: 5.0 }
+  ];
+  neighborSpecs.forEach((spec, idx) => {
+    const person = new THREE.Group();
+    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.45, 14), new THREE.MeshStandardMaterial({ color: spec.robe, roughness: 0.7 }));
+    cloak.position.y = 0.72; cloak.castShadow = true;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 14), new THREE.MeshStandardMaterial({ color: spec.hood }));
+    head.position.y = 1.58; head.castShadow = true;
+    person.add(cloak, head);
+    scene.add(person);
+    neighbors.push({ mesh: person, angle: spec.angle, speed: 0.2 + idx * 0.04 });
+  });
 
-  const nBody = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 16), nimbusBodyMat);
-  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.75, 0.12), nimbusEarMat);
-  earL.position.set(-0.28, 0.65, 0); earL.rotation.z = 0.25;
-  const earR = earL.clone(); earR.position.x = 0.28; earR.rotation.z = -0.25;
-  const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 0.06), nimbusWingMat);
-  wingL.position.set(-0.65, 0.15, -0.1);
-  const wingR = wingL.clone(); wingR.position.x = 0.65;
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 12), nimbusTailMat);
-  tail.position.set(0, -0.1, -0.65);
+  // --- 7. UPLOAD CUSTOM PICTURES AS ROAMING CHARACTERS ---
+  const customSprites = [];
+  function uploadCustomCharacters(event) {
+    const files = Array.from(event.target.files);
+    if (!files.length) return;
 
-  nimbus.add(nBody, earL, earR, wingL, wingR, tail);
-  scene.add(nimbus);
+    files.forEach((file, idx) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const tex = new THREE.TextureLoader().load(e.target.result);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(1.7, 1.7, 1);
+        const startA = Math.random() * Math.PI * 2;
+        const rad = 3.5 + Math.random() * 4.5;
+        sprite.position.set(Math.cos(startA) * rad, 1.35, Math.sin(startA) * rad);
+        scene.add(sprite);
 
-  const EVO_PALETTES = {
-    base:     { body: 0xff8c42, ear: 0x0d9488, wing: 0xef4444, tail: 0x38bdf8, label: "Nimbus hops near the cymatic spring, attuned to the 432Hz water ripples." },
-    dawn:     { body: 0xf9a8d4, ear: 0xc084fc, wing: 0xffffff, tail: 0xfef08a, label: "Puffalope rides the dawn breeze over the golden-ratio stone arch." },
-    snacks:   { body: 0xfffbeb, ear: 0xf472b6, wing: 0xfbcfe8, tail: 0xfde68a, label: "Nimbunny shares marshmallows & star treats beside the electroculture garden." },
-    sky:      { body: 0xfacc15, ear: 0xd97706, wing: 0xfb7185, tail: 0xf97316, label: "Cloudrake circles the copper-quartz atmospheric spire in first sunrise light." },
-    campfire: { body: 0xc2410c, ear: 0x27272a, wing: 0xf97316, tail: 0xfbbf24, label: "Mallowdrake warms the evening stone hearth with gentle ember sparks." }
-  };
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const key = 'custom_' + Date.now() + '_' + idx;
+        creatureMap[key] = sprite;
+        customSprites.push({ sprite, angle: startA, radius: rad, speed: 0.27 + Math.random() * 0.12 });
 
-  function setNimbusEvolution(key) {
-    const p = EVO_PALETTES[key];
-    nimbusBodyMat.color.setHex(p.body);
-    nimbusEarMat.color.setHex(p.ear);
-    nimbusWingMat.color.setHex(p.wing);
-    nimbusTailMat.color.setHex(p.tail);
-    updateFeed("Companion Resonance", "Nimbus Evolution", p.label);
+        // Add to Camera Follow dropdown
+        const sel = document.getElementById('focus-target');
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = `📷 Follow: ${cleanName}`;
+        sel.appendChild(opt);
+
+        updateStatsHUD();
+        updateFeed("Custom Companion Added", cleanName, `${cleanName} has entered the 3D sanctuary and is roaming with the Nimbus cast!`);
+      };
+      reader.readAsDataURL(file);
+    });
+    event.target.value = '';
   }
 
-  // --- 4. AUTONOMOUS ANTIQUITECH & SACRED GEOMETRY KNOWLEDGE ENGINE ---
+  function updateStatsHUD() {
+    const totalCast = 5 + 3 + customSprites.length;
+    document.getElementById('world-stats').textContent = `Cast: ${totalCast} • Builds: ${stoneBuilds}`;
+  }
+  updateStatsHUD();
+
+  function setCameraFocus(val) {
+    focusKey = val;
+  }
+
+  // --- 8. AUTONOMOUS ANTIQUITECH & SACRED GEOMETRY ENGINE ---
   const DISCOVERIES = [
     {
       tag: "Cymatics & Frequency",
-      who: "Acoustic & Sound-Healing Producer",
+      who: "Acoustic Producer & Cloudrake",
       type: "garden",
-      text: "Rediscovered standing-wave cymatic geometry in the mineral spring—tuning stone water channels so 432Hz acoustic resonance structures the water and nourishes the surrounding soil."
+      text: "Tuned the stone water channels to 432Hz standing-wave geometry while Cloudrake circled the quartz spring."
     },
     {
       tag: "Sacred Stone Architecture",
-      who: "Visual Sanctuary Architect",
+      who: "Visual Architect & Puffalope",
       type: "arch",
-      text: "Raised a dry-stacked megalithic stone portal proportioned to the Golden Ratio (1.618) and aligned to the solstice sunrise, proving durable stone craft requires zero industrial concrete."
+      text: "Raised a dry-stacked Golden Ratio stone portal aligned to solar light while Puffalope glided overhead."
     },
     {
       tag: "Atmospheric Antiquitech",
-      who: "Herbal & Homestead Steward",
+      who: "Herbal Steward & Mallowdrake",
       type: "spire",
-      text: "Assembled a passive copper-coil and quartz-apex atmospheric spire—drawing clean ambient telluric charge to energize the electroculture herb spirals without extractive power grids."
-    },
-    {
-      tag: "Earth-Human Symbiosis",
-      who: "Sanctuary Fellowship",
-      type: "garden",
-      text: "Completed an octagonal stone-and-copper electroculture sanctuary bed, reviving abandoned pre-industrial farming methods that double mineral uptake in medicinal herbs."
+      text: "Completed a copper-coil & quartz atmospheric spire to nourish the electroculture garden beds cleanly."
     }
   ];
 
@@ -316,30 +566,29 @@
 
   function advanceAutonomousBuild() {
     const a = (stoneBuilds * 1.15) + 0.4;
-    const r = 7.5 + (stoneBuilds % 3) * 2.5;
+    const r = 8.2 + (stoneBuilds % 3) * 2.5;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
 
     if (userSeedQueue.length > 0) {
       const seed = userSeedQueue.shift();
       buildSacredStoneStructure(x, z, "spire");
-      spawnCrystal(x + 1.2, z + 0.8);
-      document.getElementById('world-stats').textContent = `Stone Builds: ${stoneBuilds} • Cymatics: Active`;
-      updateFeed("Community Synthesized Your Optional Seed", `Fellowship Study: "${seed}"`,
-        `The neighbors explored "${seed}" alongside old stone geometry and antiquitech principles—erecting a new quartz-copper resonance sanctuary node in its honor.`);
+      spawnCrystalCluster(x + 1.3, z + 0.9);
+      updateStatsHUD();
+      updateFeed("Optional Seed Synthesized", `Study: "${seed}"`,
+        `The community wove "${seed}" into a new quartz-copper resonance sanctuary node.`);
       return;
     }
 
     const d = DISCOVERIES[discoveryIdx % DISCOVERIES.length];
     discoveryIdx++;
     buildSacredStoneStructure(x, z, d.type);
-    if (Math.random() > 0.35) spawnTree(x * 1.35, z * 1.35);
-    document.getElementById('world-stats').textContent = `Stone Builds: ${stoneBuilds} • Cymatics: Active`;
+    if (Math.random() > 0.35) spawnDetailedTree(x * 1.38, z * 1.38);
+    updateStatsHUD();
     updateFeed(d.tag, d.who, d.text);
   }
 
-  // Self-building autonomous timer (builds & rediscovers every 22 seconds without requiring user input)
-  setInterval(advanceAutonomousBuild, 22000);
+  setInterval(advanceAutonomousBuild, 24000);
 
   function plantOptionalSeed() {
     const inp = document.getElementById('chat-input');
@@ -347,14 +596,14 @@
     if (!val) return;
     inp.value = '';
     userSeedQueue.push(val);
-    updateFeed("Optional Seed Planted", "@raincloudeie (Voluntary Contribution)",
-      `Added "${val}" to the sanctuary study circle. The neighbors will weave it into their next autonomous stone & antiquitech build (or tap "+ Advance Discovery" now).`);
+    updateFeed("Optional Seed Planted", "@raincloudeie",
+      `Planted "${val}" in the study circle—the neighbors will weave it into their next build.`);
   }
 
   const SKIES = [
-    { name: "Golden Dawn", bg: 0x162821, sun: 0xffd28a, intensity: 1.25 },
-    { name: "Solar Zenith", bg: 0x1d3832, sun: 0xffffff, intensity: 1.5 },
-    { name: "Starry Hearth", bg: 0x111524, sun: 0xf97316, intensity: 0.65 }
+    { name: "Golden Dawn", bg: 0x162821, sun: 0xffd28a, intensity: 1.35 },
+    { name: "Solar Zenith", bg: 0x1d3832, sun: 0xffffff, intensity: 1.55 },
+    { name: "Starry Hearth", bg: 0x101422, sun: 0xf97316, intensity: 0.65 }
   ];
   let skyIdx = 0;
   function cycleTimeOfDay() {
@@ -379,17 +628,17 @@
     audio.src = URL.createObjectURL(file);
     audio.style.display = 'block';
     audio.play();
-    updateFeed("Cymatic Soundscape", "Sanctuary Soundtrack", `Resonating through the stone circle: ${file.name}`);
+    updateFeed("Cymatic Soundscape", "Sanctuary Soundtrack", `Playing: ${file.name}`);
   }
 
-  // --- 5. TOUCH CAMERA ORBIT & ANIMATION LOOP ---
+  // --- 9. TOUCH ORBIT & MAIN ANIMATION LOOP ---
   let dragging = false, lastX = 0, lastY = 0;
   canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
   window.addEventListener('pointerup', () => dragging = false);
   window.addEventListener('pointermove', e => {
     if (!dragging) return;
     camAngle -= (e.clientX - lastX) * 0.008;
-    camHeight = Math.max(3, Math.min(22, camHeight + (e.clientY - lastY) * 0.05));
+    camHeight = Math.max(2.5, Math.min(22, camHeight + (e.clientY - lastY) * 0.05));
     lastX = e.clientX; lastY = e.clientY;
   });
 
@@ -398,32 +647,56 @@
     requestAnimationFrame(animate);
     clock += 0.02;
 
-    if (!dragging) camAngle += 0.0014;
-    camera.position.set(Math.sin(camAngle) * camDist, camHeight, Math.cos(camAngle) * camDist);
-    camera.lookAt(0, 1.2, 0);
-
     // Pulse Cymatic Water Geometry
     cymaticRings.forEach((ring, idx) => {
-      const pulse = 1 + Math.sin(clock * 2.5 - idx * 0.9) * 0.08;
+      const pulse = 1 + Math.sin(clock * 2.5 - idx * 0.85) * 0.08;
       ring.scale.set(pulse, pulse, 1);
     });
 
-    // Animate Nimbus & Neighbors
-    nimbus.position.x = Math.cos(clock * 0.7) * 4.5;
-    nimbus.position.z = Math.sin(clock * 0.7) * 4.5;
-    nimbus.position.y = 1.25 + Math.sin(clock * 3) * 0.25;
-    nimbus.rotation.y = -clock * 0.7;
-    wingL.rotation.z = Math.sin(clock * 8) * 0.45;
-    wingR.rotation.z = -Math.sin(clock * 8) * 0.45;
-
-    neighbors.forEach(n => {
-      n.angle += 0.004 * n.speed;
-      n.mesh.position.x = Math.cos(n.angle) * 6.2;
-      n.mesh.position.z = Math.sin(n.angle) * 6.2;
+    // Animate All 5 Distinct Nimbus Characters Independently
+    animatedCreatures.forEach(c => {
+      c.angle += 0.006 * c.speed;
+      c.group.position.x = Math.cos(c.angle) * c.radius;
+      c.group.position.z = Math.sin(c.angle) * c.radius;
+      c.group.position.y = c.baseHeight + Math.sin(clock * c.bobSpeed) * 0.22;
+      c.group.rotation.y = -c.angle;
+      c.wingL.rotation.z = Math.PI / 2.2 + Math.sin(clock * 9) * 0.45;
+      c.wingR.rotation.z = -Math.PI / 2.2 - Math.sin(clock * 9) * 0.45;
     });
 
+    // Animate Custom Uploaded Photo Characters
+    customSprites.forEach(cs => {
+      cs.angle += 0.005 * cs.speed;
+      cs.sprite.position.x = Math.cos(cs.angle) * cs.radius;
+      cs.sprite.position.z = Math.sin(cs.angle) * cs.radius;
+      cs.sprite.position.y = 1.45 + Math.sin(clock * 2.5 + cs.angle) * 0.2;
+    });
+
+    // Animate 3 Neighbors
+    neighbors.forEach(n => {
+      n.angle += 0.0035 * n.speed;
+      n.mesh.position.x = Math.cos(n.angle) * 5.8;
+      n.mesh.position.z = Math.sin(n.angle) * 5.8;
+    });
+
+    // Camera Follow Logic
+    if (!dragging) camAngle += 0.0012;
+    const targetPos = (focusKey !== 'center' && creatureMap[focusKey])
+      ? creatureMap[focusKey].position
+      : new THREE.Vector3(0, 1.2, 0);
+    const activeDist = focusKey === 'center' ? camDist : 6.5;
+
+    camera.position.set(
+      targetPos.x + Math.sin(camAngle) * activeDist,
+      targetPos.y + (focusKey === 'center' ? camHeight : 2.8),
+      targetPos.z + Math.cos(camAngle) * activeDist
+    );
+    camera.lookAt(targetPos.x, targetPos.y + 0.4, targetPos.z);
+
+    // Campfire & Ether Motes
     fireBase.scale.y = 0.9 + Math.sin(clock * 12) * 0.15;
-    fireLight.intensity = 2.0 + Math.sin(clock * 15) * 0.4;
+    fireLight.intensity = 2.2 + Math.sin(clock * 15) * 0.4;
+    motes.rotation.y = clock * 0.04;
 
     renderer.render(scene, camera);
   }
