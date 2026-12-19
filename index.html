@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0d1812" />
-  <title>Southern Sanctuary — Sovereign Custom World</title>
+  <title>Southern Sanctuary — Self-Building 3D World</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -40,7 +40,7 @@
       border: 1px solid rgba(125, 211, 168, 0.3); border-radius: 16px; padding: 11px;
       display: flex; flex-direction: column; gap: 8px;
     }
-    .controls-row { display: flex; gap: 6px; overflow-x: auto; }
+    .controls-row { display: flex; gap: 6px; overflow-x: auto; align-items: center; }
     select, input[type="text"], button {
       background: #192b21; color: #f3f7f4; border: 1px solid #2f4d3c;
       border-radius: 10px; padding: 8px 10px; font-size: 0.78rem;
@@ -48,48 +48,37 @@
     button { background: #7dd3a8; color: #0d1812; font-weight: 700; border: none; cursor: pointer; white-space: nowrap; }
     button.alt { background: #21362a; color: #f3f7f4; border: 1px solid #2f4d3c; }
     button.gold { background: #f6c478; color: #0d1812; }
-    button.danger { background: rgba(248, 113, 113, 0.2); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.4); }
+    button.danger { background: #7f1d1d; color: #fecaca; border: 1px solid #991b1b; }
 
+    /* MODALS */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(5, 12, 8, 0.84); backdrop-filter: blur(8px);
-      z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px;
+      position: fixed; inset: 0; background: rgba(7, 13, 10, 0.82); backdrop-filter: blur(8px);
+      z-index: 50; display: none; justify-content: center; align-items: center; padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
     .modal-card {
-      background: #14241b; border: 1px solid #38614a; border-radius: 18px;
-      padding: 16px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px;
-      max-height: 92vh; overflow-y: auto;
+      background: #14221a; border: 1px solid #355945; border-radius: 18px;
+      width: 100%; max-width: 400px; max-height: 90vh; overflow-y: auto; padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
     }
-    .modal-card h3 { color: #f6c478; font-size: 1.02rem; }
+    .modal-card h3 { color: #f6c478; font-size: 1.05rem; }
     .preview-box {
-      background: repeating-conic-gradient(#1b2e23 0% 25%, #122018 0% 50%) 50% / 18px 18px;
-      border: 1px solid #2f4d3c; border-radius: 12px; height: 180px;
-      display: flex; align-items: center; justify-content: center; overflow: hidden;
+      width: 100%; height: 210px; border-radius: 12px; border: 1px solid #2f4d3c;
+      background-image: linear-gradient(45deg, #1b2e23 25%, transparent 25%),
+                        linear-gradient(-45deg, #1b2e23 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #1b2e23 75%),
+                        linear-gradient(-45deg, transparent 75%, #1b2e23 75%);
+      background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      display: flex; justify-content: center; align-items: center; overflow: hidden;
     }
-    .preview-box img { max-height: 165px; max-width: 92%; object-fit: contain; }
-    .modal-card label { font-size: 0.76rem; color: #a3baa9; font-weight: 600; margin-bottom: -4px; }
-    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 0.78rem; color: #e2ede6; }
-    .slider-row input[type="range"] { flex: 1; accent-color: #7dd3a8; }
-    .check-line { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #e2ede6; }
-    .check-line input { width: 16px; height: 16px; accent-color: #7dd3a8; }
-    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
-
-    /* Manage Roster List */
-    .roster-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
-    .roster-item {
-      background: #0f1c15; border: 1px solid #2f4d3c; border-radius: 12px; padding: 9px 10px;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    .preview-box canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .field-label { font-size: 0.78rem; color: #a3baa9; display: block; margin-bottom: 4px; }
+    .manage-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: #0d1812; border: 1px solid #2f4d3c; border-radius: 10px; padding: 8px 10px;
     }
-    .roster-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .roster-thumb {
-      width: 44px; height: 44px; border-radius: 8px; object-fit: contain;
-      background: #1b2e23; border: 1px solid #2f4d3c; flex-shrink: 0;
-    }
-    .roster-meta { min-width: 0; }
-    .roster-meta strong { display: block; font-size: 0.86rem; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .roster-meta span { font-size: 0.73rem; color: #a3baa9; text-transform: capitalize; }
-    .roster-btns { display: flex; gap: 6px; flex-shrink: 0; }
-    .roster-btns button { padding: 6px 9px; font-size: 0.74rem; }
+    .manage-item span { font-size: 0.84rem; color: #f3f7f4; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .manage-item small { color: #7dd3a8; font-size: 0.7rem; display: block; }
   </style>
 </head>
 <body>
@@ -98,22 +87,21 @@
 
 <div class="hud-top">
   <div class="pill">Sanctuary • <span id="time-label">Golden Dawn</span></div>
-  <div class="pill" id="world-stats">Custom Creations: 0 • Builds: 1</div>
+  <div class="pill" id="world-stats">Creations: 0 • Builds: 1</div>
 </div>
 
 <div class="hud-feed" id="live-dialogue">
-  <span class="tag">Edge-Safe Photo Cutout Engine</span>
-  <strong>Ready for Your Nimbus &amp; Sanctuary Art</strong>
-  <span>Tap <b>"+ Add Photo"</b> to upload your Nimbus characters, buildings, or plants—or tap <b>"✎ Manage"</b> anytime to edit or delete existing ones.</span>
+  <span class="tag">Self-Building Sacred Sanctuary</span>
+  <strong>Ready for Your Creations</strong>
+  <span>The world builds stone arches, copper-quartz spires, and cymatic channels autonomously. Tap <b>+ Add Photo</b> to bring your Nimbus &amp; sanctuary art to life!</span>
 </div>
 
 <div class="hud-bottom">
   <div class="controls-row">
-    <select id="focus-target" onchange="setCameraFocus(this.value)">
+    <select id="focus-target" onchange="focusKey = this.value">
       <option value="center">📷 View: Full Sanctuary</option>
     </select>
-    <button class="gold" onclick="document.getElementById('photo-picker').click()">+ Add Photo</button>
-    <input type="file" id="photo-picker" accept="image/*" style="display:none" onchange="openCreateModal(event)" />
+    <button class="gold" onclick="openNewUpload()">+ Add Photo</button>
     <button class="alt" onclick="openManageModal()">✎ Manage</button>
     <button onclick="advanceAutonomousBuild()">+ Build</button>
     <button class="alt" onclick="cycleTimeOfDay()">☀ Sky</button>
@@ -127,126 +115,110 @@
   <audio id="bg-audio" controls style="width:100%; height:26px; display:none;"></audio>
 </div>
 
-<!-- CONFIRMATION / EDIT MODAL -->
-<div class="modal-backdrop" id="confirm-modal">
+<!-- HIDDEN FILE PICKERS -->
+<input type="file" id="new-img-input" accept="image/*" style="display:none" onchange="handleImageSelected(event)" />
+<input type="file" id="replace-img-input" accept="image/*" style="display:none" onchange="handleImageReplaced(event)" />
+
+<!-- CONFIRM & EDIT MODAL -->
+<div class="modal-backdrop" id="editor-modal">
   <div class="modal-card">
-    <h3 id="modal-title">Confirm &amp; Name Sanctuary Creation</h3>
-    <div class="preview-box">
-      <img id="preview-img" alt="Processed preview" />
+    <h3 id="modal-title">Confirm &amp; Name Creation</h3>
+    <div class="preview-box"><canvas id="cutout-preview"></canvas></div>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <label style="font-size:0.78rem; color:#f3f7f4; display:flex; align-items:center; gap:6px; cursor:pointer;">
+        <input type="checkbox" id="bg-remove-toggle" checked onchange="renderCutoutPreview()" />
+        Edge-Only Background Cutout
+      </label>
+      <button class="alt" style="padding:5px 8px; font-size:0.72rem;" onclick="document.getElementById('replace-img-input').click()">🔄 Swap Photo</button>
     </div>
 
-    <div class="controls-row" style="justify-content: space-between;">
-      <button class="alt" style="flex:1;" onclick="document.getElementById('replace-photo-picker').click()">🔄 Replace Photo</button>
-      <input type="file" id="replace-photo-picker" accept="image/*" style="display:none" onchange="handleReplacePhoto(event)" />
+    <div>
+      <label class="field-label">Edge Sensitivity: <span id="tol-val">32</span> (adjust if a halo remains)</label>
+      <input type="range" id="bg-tolerance" min="5" max="90" value="32" style="width:100%;" oninput="document.getElementById('tol-val').textContent=this.value; renderCutoutPreview();" />
     </div>
 
-    <label class="check-line">
-      <input type="checkbox" id="auto-cutout" checked onchange="reprocessPreview()" />
-      <span>Edge-Only Background Cutout (protects face &amp; fur)</span>
-    </label>
-
-    <div class="slider-row" id="tolerance-row">
-      <span>Edge Sensitivity:</span>
-      <input type="range" id="bg-tolerance" min="5" max="90" value="32" oninput="document.getElementById('tol-val').textContent=this.value; reprocessPreview()" />
-      <span id="tol-val" style="min-width:24px; color:#7dd3a8; font-weight:700;">32</span>
+    <div>
+      <label class="field-label">Name</label>
+      <input type="text" id="creation-name" placeholder="e.g., Nimbus, Puffalope, Quartz Temple..." style="width:100%;" />
     </div>
 
-    <label for="creation-name">Creation Name</label>
-    <input type="text" id="creation-name" placeholder="e.g., Nimbus, Puffalope, Quartz Temple..." />
+    <div>
+      <label class="field-label">Category &amp; Behavior</label>
+      <select id="creation-category" style="width:100%;">
+        <option value="character">Character / Companion (Roams gently on stone aura disc)</option>
+        <option value="building">Sacred Building / Structure (Anchored with glowing quartz lanterns)</option>
+        <option value="plant">Botanical Plant / Tree (Planted in stone bed, sways in breeze)</option>
+      </select>
+    </div>
 
-    <label for="creation-type">How Should It Exist in the World?</label>
-    <select id="creation-type">
-      <option value="character">Character / Spirit-Companion (Roams &amp; hovers on stone disc)</option>
-      <option value="building">Building / Sacred Structure (Anchored on stone foundation + lanterns)</option>
-      <option value="plant">Plant / Botanical Flora (Anchored in soil bed + gentle breeze sway)</option>
-    </select>
-
-    <div class="modal-actions">
-      <button class="danger" onclick="closeConfirmModal()">Cancel</button>
-      <button id="modal-submit-btn" onclick="confirmAndSpawn()">Confirm &amp; Create</button>
+    <div style="display:flex; gap:8px;">
+      <button class="alt" style="flex:1;" onclick="closeEditorModal()">Cancel</button>
+      <button class="gold" style="flex:2;" id="confirm-save-btn" onclick="saveCreation()">Confirm &amp; Create</button>
     </div>
   </div>
 </div>
 
-<!-- MANAGE / EDIT / DELETE EXISTING CREATIONS MODAL -->
+<!-- MANAGE CREATIONS MODAL -->
 <div class="modal-backdrop" id="manage-modal">
   <div class="modal-card">
     <h3>Manage Sanctuary Creations</h3>
-    <p style="font-size:0.78rem; color:#a3baa9;">Edit cutout sensitivity, rename, swap photos, or remove any creation.</p>
-    <div class="roster-list" id="roster-list"></div>
-    <button class="alt" onclick="closeManageModal()">Done</button>
+    <div id="manage-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <button class="alt" onclick="document.getElementById('manage-modal').classList.remove('open')">Close</button>
   </div>
 </div>
 
 <script>
-  window.onerror = function(msg, url, line) {
-    const feed = document.getElementById('live-dialogue');
-    if (feed) {
-      feed.innerHTML = `<span class="tag" style="background:#7f1d1d;color:#fecaca;">Diagnostic</span><strong>Notice</strong><span>${msg} (Line ${line})</span>`;
-    }
-  };
-
-  if (typeof THREE === 'undefined') {
-    document.getElementById('live-dialogue').innerHTML =
-      '<span class="tag">Offline Notice</span><strong>3D Engine Loading</strong><span>Check your connection and refresh once so Three.js loads.</span>';
-    throw new Error('Three.js failed to load');
-  }
-
-  // --- 1. RENDERER & SCENE ---
+  // --- 1. HIGH-DETAIL THREE.JS SETUP ---
   const canvas = document.getElementById('world-canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x162821);
-  scene.fog = new THREE.FogExp2(0x162821, 0.018);
+  scene.fog = new THREE.FogExp2(0x162821, 0.017);
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
-  let camAngle = 0.65, camHeight = 8.5, camDist = 17;
+  let camAngle = 0.65, camHeight = 8.2, camDist = 17;
   let focusKey = 'center';
 
-  // --- 2. PROCEDURAL TEXTURES ---
-  function createProceduralTexture(type) {
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 256;
+  // --- 2. PROCEDURAL TEXTURES (GRASS, MASONRY STONE, BARK) ---
+  function makeTex(type) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512;
     const ctx = c.getContext('2d');
-
     if (type === 'grass') {
-      ctx.fillStyle = '#1e3a29';
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 3000; i++) {
+      ctx.fillStyle = '#1e3a29'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 9000; i++) {
         ctx.fillStyle = Math.random() > 0.5 ? '#284d37' : '#162c1f';
-        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 5);
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 6);
       }
-      for (let i = 0; i < 80; i++) {
+      for (let i = 0; i < 180; i++) {
         ctx.fillStyle = Math.random() > 0.5 ? '#f6c478' : '#a7f3d0';
-        ctx.beginPath(); ctx.arc(Math.random() * 256, Math.random() * 256, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(Math.random() * 512, Math.random() * 512, 1.5, 0, Math.PI * 2); ctx.fill();
       }
     } else if (type === 'stone') {
-      ctx.fillStyle = '#787c82';
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 2000; i++) {
+      ctx.fillStyle = '#787c82'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 6000; i++) {
         const v = 95 + Math.floor(Math.random() * 60);
-        ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + (v + 4) + ')';
-        ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+        ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
       }
-      ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 2;
-      for (let y = 0; y < 256; y += 32) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
-        const offset = (y / 32) % 2 === 0 ? 0 : 32;
-        for (let x = offset; x < 256; x += 64) {
-          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
-        }
+      ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 3;
+      for (let y = 0; y < 512; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+        const off = (y / 64) % 2 === 0 ? 0 : 64;
+        for (let x = off; x < 512; x += 128) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 64); ctx.stroke(); }
       }
-    } else {
-      ctx.fillStyle = '#3e2723';
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 700; i++) {
+    } else if (type === 'bark') {
+      ctx.fillStyle = '#3e2723'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 1500; i++) {
         ctx.fillStyle = Math.random() > 0.5 ? '#281815' : '#5d4037';
-        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 18);
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 28);
       }
     }
     const tex = new THREE.CanvasTexture(c);
@@ -254,738 +226,187 @@
     if (type === 'grass') tex.repeat.set(14, 14);
     return tex;
   }
+  const grassTex = makeTex('grass'), stoneTex = makeTex('stone'), barkTex = makeTex('bark');
 
-  const grassTex = createProceduralTexture('grass');
-  const stoneTex = createProceduralTexture('stone');
-  const barkTex = createProceduralTexture('bark');
-
-  // --- 3. LIGHTING & ENVIRONMENT ---
-  const hemiLight = new THREE.HemisphereLight(0xffe6b3, 0x1b3326, 1.0);
-  scene.add(hemiLight);
-
-  const sunLight = new THREE.DirectionalLight(0xffd28a, 1.3);
-  sunLight.position.set(16, 28, 12);
-  sunLight.castShadow = true;
+  // --- 3. LIGHTING, TERRAIN, CYMATIC SPRING & HEARTH ---
+  scene.add(new THREE.HemisphereLight(0xffe6b3, 0x1b3326, 0.95));
+  const sunLight = new THREE.DirectionalLight(0xffd28a, 1.35);
+  sunLight.position.set(16, 28, 12); sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048; sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.left = -24; sunLight.shadow.camera.right = 24;
+  sunLight.shadow.camera.top = 24; sunLight.shadow.camera.bottom = -24;
   scene.add(sunLight);
 
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(50, 48),
-    new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.88 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(50, 64), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.88 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-  const plaza = new THREE.Mesh(
-    new THREE.RingGeometry(2.2, 6.8, 32),
-    new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8 })
-  );
-  plaza.rotation.x = -Math.PI / 2;
-  plaza.position.y = 0.02;
-  plaza.receiveShadow = true;
-  scene.add(plaza);
+  const plaza = new THREE.Mesh(new THREE.RingGeometry(2.2, 6.8, 32), new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8 }));
+  plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.02; plaza.receiveShadow = true; scene.add(plaza);
 
-  const springRim = new THREE.Mesh(
-    new THREE.TorusGeometry(4.4, 0.28, 12, 36),
-    new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.7 })
-  );
-  springRim.rotation.x = Math.PI / 2;
-  springRim.position.set(-5.2, 0.12, -2.5);
-  scene.add(springRim);
+  const springRim = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.28, 12, 48), new THREE.MeshStandardMaterial({ map: stoneTex }));
+  springRim.rotation.x = Math.PI / 2; springRim.position.set(-5.2, 0.12, -2.5); springRim.castShadow = true; scene.add(springRim);
 
-  const spring = new THREE.Mesh(
-    new THREE.CircleGeometry(4.35, 36),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, roughness: 0.15, metalness: 0.4 })
-  );
-  spring.rotation.x = -Math.PI / 2;
-  spring.position.set(-5.2, 0.05, -2.5);
-  scene.add(spring);
+  const spring = new THREE.Mesh(new THREE.CircleGeometry(4.15, 48), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, roughness: 0.12, metalness: 0.45 }));
+  spring.rotation.x = -Math.PI / 2; spring.position.set(-5.2, 0.05, -2.5); scene.add(spring);
 
   const cymaticRings = [];
   for (let r = 1; r <= 4; r++) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(r * 0.9, r * 0.9 + 0.06, 36),
-      new THREE.MeshBasicMaterial({ color: 0xa5f3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(-5.2, 0.08, -2.5);
-    scene.add(ring);
-    cymaticRings.push(ring);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.88, r * 0.88 + 0.06, 48), new THREE.MeshBasicMaterial({ color: 0xa5f3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(-5.2, 0.08, -2.5);
+    scene.add(ring); cymaticRings.push(ring);
   }
 
-  const hearthGroup = new THREE.Group();
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 1), new THREE.MeshStandardMaterial({ map: stoneTex }));
-    stone.position.set(Math.cos(a) * 1.15, 0.15, Math.sin(a) * 1.15);
-    hearthGroup.add(stone);
-  }
-  const fireBase = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.3, 9), new THREE.MeshBasicMaterial({ color: 0xff6b35 }));
-  fireBase.position.y = 0.65;
-  hearthGroup.add(fireBase);
-  hearthGroup.position.set(4.8, 0, 3.2);
-  scene.add(hearthGroup);
-
-  const fireLight = new THREE.PointLight(0xff7b39, 2.2, 16);
-  fireLight.position.set(4.8, 1.9, 3.2);
-  scene.add(fireLight);
+  const fireBase = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.25, 9), new THREE.MeshBasicMaterial({ color: 0xff6b35 }));
+  fireBase.position.set(4.8, 0.65, 3.2); scene.add(fireBase);
+  const fireLight = new THREE.PointLight(0xff7b39, 2.3, 15);
+  fireLight.position.set(4.8, 1.9, 3.2); scene.add(fireLight);
 
   const moteGeo = new THREE.BufferGeometry();
-  const moteCount = 120;
-  const motePos = new Float32Array(moteCount * 3);
-  for (let i = 0; i < moteCount * 3; i += 3) {
-    motePos[i] = (Math.random() - 0.5) * 34;
-    motePos[i + 1] = 0.5 + Math.random() * 6;
-    motePos[i + 2] = (Math.random() - 0.5) * 34;
+  const motePos = new Float32Array(130 * 3);
+  for (let i = 0; i < motePos.length; i += 3) {
+    motePos[i] = (Math.random() - 0.5) * 34; motePos[i + 1] = 0.5 + Math.random() * 6; motePos[i + 2] = (Math.random() - 0.5) * 34;
   }
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xfde68a, size: 0.14, transparent: true, opacity: 0.85 }));
   scene.add(motes);
 
-  // --- 4. TREES, CRYSTALS & SACRED ARCHITECTURE ---
+  // --- 4. AUTONOMOUS SACRED ARCHITECTURE & NATURE ---
   let stoneBuilds = 0;
-
-  function spawnDetailedTree(x, z) {
-    const group = new THREE.Group();
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.38, 2.4, 8),
-      new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.9 })
-    );
-    trunk.position.y = 1.2;
-    group.add(trunk);
-
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x265336, roughness: 0.78 });
-    for (let tier = 0; tier < 3; tier++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.65 - tier * 0.35, 2.1, 8), leafMat);
-      cone.position.y = 2.6 + tier * 1.15;
-      group.add(cone);
+  function spawnTree(x, z) {
+    const g = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 2.4, 10), new THREE.MeshStandardMaterial({ map: barkTex }));
+    t.position.y = 1.2; t.castShadow = true; g.add(t);
+    for (let i = 0; i < 3; i++) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(1.6 - i * 0.35, 2.1, 10), new THREE.MeshStandardMaterial({ color: 0x265336, roughness: 0.78 }));
+      c.position.y = 2.6 + i * 1.15; c.castShadow = true; g.add(c);
     }
-    group.position.set(x, 0, z);
-    const s = 0.85 + Math.random() * 0.45;
-    group.scale.set(s, s, s);
-    scene.add(group);
+    g.position.set(x, 0, z); scene.add(g);
   }
-
-  function spawnCrystalCluster(x, z) {
-    const cluster = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, emissive: 0x701a75, roughness: 0.15 });
-    for (let i = 0; i < 4; i++) {
-      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), mat);
-      shard.position.set((Math.random() - 0.5) * 0.6, 0.35 + i * 0.1, (Math.random() - 0.5) * 0.6);
-      shard.scale.set(0.65, 1.5 + Math.random() * 0.8, 0.65);
-      cluster.add(shard);
-    }
-    cluster.position.set(x, 0, z);
-    scene.add(cluster);
-  }
-
-  function buildSacredStoneStructure(x, z, type) {
-    const group = new THREE.Group();
+  function buildSacredStone(x, z, type) {
+    const g = new THREE.Group();
     const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.72 });
-    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.25 });
-    const quartzMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x0284c7, roughness: 0.15 });
-
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.22 });
+    const quartzMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x0284c7, roughness: 0.1 });
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.35, 2.2), stoneMat);
-    plinth.position.y = 0.175;
-    group.add(plinth);
-
+    plinth.position.y = 0.175; plinth.castShadow = true; plinth.receiveShadow = true; g.add(plinth);
     if (type === 'arch') {
       [-1.15, 1.15].forEach(px => {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.8, 10), stoneMat);
-        col.position.set(px, 1.7, 0);
-        group.add(col);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.8, 12), stoneMat);
+        col.position.set(px, 1.7, 0); col.castShadow = true; g.add(col);
       });
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.55, 0.9), stoneMat);
-      lintel.position.set(0, 3.55, 0);
-      const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), quartzMat);
-      keystone.position.set(0, 4.25, 0);
-      group.add(lintel, keystone);
-    } else if (type === 'spire') {
-      const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.78, 4.2, 8), stoneMat);
-      obelisk.position.y = 2.4;
-      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 8, 24), copperMat);
-      coil.rotation.x = Math.PI / 2; coil.position.y = 3.2;
-      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), quartzMat);
-      apex.position.y = 4.95;
-      group.add(obelisk, coil, apex);
+      lintel.position.set(0, 3.35, 0); lintel.castShadow = true;
+      const key = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), quartzMat); key.position.set(0, 4.1, 0);
+      g.add(lintel, key);
     } else {
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const block = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 0.45), stoneMat);
-        block.position.set(Math.cos(a) * 1.75, 0.6, Math.sin(a) * 1.75);
-        block.rotation.y = -a;
-        group.add(block);
-      }
-      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.09, 2.8, 8), copperMat);
-      antenna.position.y = 1.5;
-      group.add(antenna);
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.9, 3.8, 8), stoneMat);
+      tier.position.y = 2.0; tier.castShadow = true;
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.06, 8, 28), copperMat);
+      coil.rotation.x = Math.PI / 2; coil.position.y = 3.0;
+      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), quartzMat); apex.position.y = 4.4;
+      g.add(tier, coil, apex);
     }
-
-    group.position.set(x, 0, z);
-    group.lookAt(0, 0, 0);
-    scene.add(group);
-    stoneBuilds++;
+    g.position.set(x, 0, z); g.lookAt(0, 0, 0); scene.add(g); stoneBuilds++;
   }
-
   for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2;
-    const r = 13 + Math.random() * 18;
-    spawnDetailedTree(Math.cos(a) * r, Math.sin(a) * r);
+    const a = (i / 20) * Math.PI * 2; const r = 13 + Math.random() * 18;
+    spawnTree(Math.cos(a) * r, Math.sin(a) * r);
   }
-  for (let i = 0; i < 7; i++) {
-    spawnCrystalCluster(-5.2 + (Math.random() - 0.5) * 8.5, -2.5 + (Math.random() - 0.5) * 8.5);
-  }
-  buildSacredStoneStructure(0, -8.5, 'arch');
+  buildSacredStone(0, -8.5, 'arch');
 
-  // --- 5. EDGE-SAFE FLOOD-FILL CUTOUT & CREATE / EDIT FLOW ---
+  // --- 5. PHOTO-TO-3D STANDEE ENGINE (EDGE-SAFE FLOOD FILL) ---
+  let creations = JSON.parse(localStorage.getItem('sanctuary_creations') || '[]');
+  const sceneObjects = {};
+  let editingId = null;
   let pendingRawDataUrl = null;
   let pendingProcessedDataUrl = null;
-  let editingEntityId = null;
 
-  function openCreateModal(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    editingEntityId = null;
-    document.getElementById('modal-title').textContent = 'Confirm & Name Sanctuary Creation';
-    document.getElementById('modal-submit-btn').textContent = 'Confirm & Create';
-
-    const cleanDefaultName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-    document.getElementById('creation-name').value = cleanDefaultName;
-    document.getElementById('auto-cutout').checked = true;
-    document.getElementById('bg-tolerance').value = 32;
-    document.getElementById('tol-val').textContent = '32';
-
+  function openNewUpload() {
+    editingId = null;
+    document.getElementById('new-img-input').click();
+  }
+  function handleImageSelected(e) {
+    const file = e.target.files[0]; if (!file) return;
     const reader = new FileReader();
-    reader.onload = function(e) {
-      pendingRawDataUrl = e.target.result;
-      reprocessPreview();
-      document.getElementById('confirm-modal').classList.add('open');
+    reader.onload = ev => {
+      pendingRawDataUrl = ev.target.result;
+      document.getElementById('modal-title').textContent = 'Confirm & Name Creation';
+      document.getElementById('confirm-save-btn').textContent = 'Confirm & Create';
+      document.getElementById('creation-name').value = file.name.replace(/\.[^/.]+$/, '');
+      document.getElementById('creation-category').value = 'character';
+      document.getElementById('bg-remove-toggle').checked = true;
+      document.getElementById('bg-tolerance').value = 32;
+      document.getElementById('tol-val').textContent = '32';
+      document.getElementById('editor-modal').classList.add('open');
+      renderCutoutPreview();
     };
-    reader.readAsDataURL(file);
-    event.target.value = '';
+    reader.readAsDataURL(file); e.target.value = '';
   }
-
-  function openEditModal(id) {
-    const ent = customEntities.find(e => e.id === id);
-    if (!ent) return;
-
-    closeManageModal();
-    editingEntityId = id;
-    document.getElementById('modal-title').textContent = 'Edit "' + ent.name + '"';
-    document.getElementById('modal-submit-btn').textContent = 'Save Changes';
-
-    document.getElementById('creation-name').value = ent.name;
-    document.getElementById('creation-type').value = ent.type;
-    document.getElementById('auto-cutout').checked = ent.stripBg !== false;
-    const tol = ent.tolerance || 32;
-    document.getElementById('bg-tolerance').value = tol;
-    document.getElementById('tol-val').textContent = String(tol);
-
-    pendingRawDataUrl = ent.rawDataUrl || ent.dataUrl;
-    reprocessPreview();
-    document.getElementById('confirm-modal').classList.add('open');
-  }
-
-  function handleReplacePhoto(event) {
-    const file = event.target.files[0];
-    if (!file) return;
+  function handleImageReplaced(e) {
+    const file = e.target.files[0]; if (!file) return;
     const reader = new FileReader();
-    reader.onload = function(e) {
-      pendingRawDataUrl = e.target.result;
-      reprocessPreview();
-    };
-    reader.readAsDataURL(file);
-    event.target.value = '';
+    reader.onload = ev => { pendingRawDataUrl = ev.target.result; renderCutoutPreview(); };
+    reader.readAsDataURL(file); e.target.value = '';
   }
 
-  function reprocessPreview() {
+  function renderCutoutPreview() {
     if (!pendingRawDataUrl) return;
-    const stripBg = document.getElementById('auto-cutout').checked;
-    const tolerance = parseInt(document.getElementById('bg-tolerance').value, 10) || 32;
-    document.getElementById('tolerance-row').style.display = stripBg ? 'flex' : 'none';
-
     const img = new Image();
-    img.onload = function() {
-      const maxDim = 360;
+    img.onload = () => {
+      const maxDim = 512;
       const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      const w = Math.round(img.width * scale);
-      const h = Math.round(img.height * scale);
-
-      const off = document.createElement('canvas');
-      off.width = w; off.height = h;
-      const ctx = off.getContext('2d');
+      const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+      const pc = document.getElementById('cutout-preview');
+      pc.width = w; pc.height = h;
+      const ctx = pc.getContext('2d');
       ctx.drawImage(img, 0, 0, w, h);
 
-      if (stripBg) {
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const d = imgData.data;
+      if (document.getElementById('bg-remove-toggle').checked) {
+        const tol = parseInt(document.getElementById('bg-tolerance').value, 10);
+        const idata = ctx.getImageData(0, 0, w, h);
+        const d = idata.data;
         const visited = new Uint8Array(w * h);
+        const queue = [];
+        const bgR = d[0], bgG = d[1], bgB = d[2];
 
-        const corners = [0, (w - 1) * 4, ((h - 1) * w) * 4, ((h - 1) * w + (w - 1)) * 4];
-        let bgR = 0, bgG = 0, bgB = 0;
-        for (let c = 0; c < corners.length; c++) {
-          bgR += d[corners[c]];
-          bgG += d[corners[c] + 1];
-          bgB += d[corners[c] + 2];
+        const pushIfMatch = (x, y) => {
+          const i = y * w + x;
+          if (x < 0 || x >= w || y < 0 || y >= h || visited[i]) return;
+          const p = i * 4;
+          const diff = Math.abs(d[p] - bgR) + Math.abs(d[p + 1] - bgG) + Math.abs(d[p + 2] - bgB);
+          if (diff <= tol * 3) { visited[i] = 1; queue.push([x, y]); }
+        };
+        for (let x = 0; x < w; x++) { pushIfMatch(x, 0); pushIfMatch(x, h - 1); }
+        for (let y = 0; y < h; y++) { pushIfMatch(0, y); pushIfMatch(w - 1, y); }
+        while (queue.length) {
+          const [cx, cy] = queue.pop();
+          d[(cy * w + cx) * 4 + 3] = 0;
+          pushIfMatch(cx + 1, cy); pushIfMatch(cx - 1, cy); pushIfMatch(cx, cy + 1); pushIfMatch(cx, cy - 1);
         }
-        bgR /= 4; bgG /= 4; bgB /= 4;
-
-        const queue = new Int32Array(w * h);
-        let head = 0, tail = 0;
-
-        function tryEnqueue(x, y) {
-          if (x < 0 || x >= w || y < 0 || y >= h) return;
-          const pos = y * w + x;
-          if (visited[pos]) return;
-          visited[pos] = 1;
-
-          const idx = pos * 4;
-          if (d[idx + 3] === 0) {
-            queue[tail++] = pos;
-            return;
-          }
-          const dr = d[idx] - bgR;
-          const dg = d[idx + 1] - bgG;
-          const db = d[idx + 2] - bgB;
-          const dist = Math.sqrt(dr * dr + dg * dg + db * db);
-
-          if (dist <= tolerance * 1.45) {
-            d[idx + 3] = 0;
-            queue[tail++] = pos;
-          } else if (dist <= tolerance * 1.85) {
-            d[idx + 3] = Math.round(((dist - tolerance * 1.45) / (tolerance * 0.4)) * 255);
-          }
-        }
-
-        for (let x = 0; x < w; x++) { tryEnqueue(x, 0); tryEnqueue(x, h - 1); }
-        for (let y = 0; y < h; y++) { tryEnqueue(0, y); tryEnqueue(w - 1, y); }
-
-        while (head < tail) {
-          const pos = queue[head++];
-          const px = pos % w;
-          const py = (pos - px) / w;
-          tryEnqueue(px + 1, py);
-          tryEnqueue(px - 1, py);
-          tryEnqueue(px, py + 1);
-          tryEnqueue(px, py - 1);
-        }
-
-        ctx.putImageData(imgData, 0, 0);
+        ctx.putImageData(idata, 0, 0);
       }
-
-      pendingProcessedDataUrl = off.toDataURL('image/png');
-      document.getElementById('preview-img').src = pendingProcessedDataUrl;
+      pendingProcessedDataUrl = pc.toDataURL('image/png');
     };
     img.src = pendingRawDataUrl;
   }
 
-  function closeConfirmModal() {
-    document.getElementById('confirm-modal').classList.remove('open');
-    pendingRawDataUrl = null;
-    pendingProcessedDataUrl = null;
-    editingEntityId = null;
+  function closeEditorModal() {
+    document.getElementById('editor-modal').classList.remove('open');
   }
 
-  // --- 6. SPAWN, UPDATE & DELETE 3D CREATIONS ---
-  const customEntities = [];
-  const entityMap = {};
-
-  function createNameBadgeTexture(name, category) {
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 128;
+  function makeNameplateSprite(text) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 56;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = 'rgba(13, 24, 18, 0.85)';
-    ctx.fillRect(36, 24, 440, 80);
-    ctx.strokeStyle = category === 'building' ? '#f6c478' : '#7dd3a8';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(36, 24, 440, 80);
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(name.slice(0, 22), 256, 65);
-    return new THREE.CanvasTexture(c);
+    ctx.fillStyle = 'rgba(13,24,18,0.82)';
+    ctx.beginPath(); ctx.roundRect(12, 8, 232, 40, 20); ctx.fill();
+    ctx.strokeStyle = 'rgba(246,196,120,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#f6c478'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text.slice(0, 18), 128, 28);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+    sp.scale.set(2.1, 0.46, 1);
+    return sp;
   }
 
-  function removeEntityFromScene(id) {
-    const idx = customEntities.findIndex(e => e.id === id);
-    if (idx === -1) return;
-    const ent = customEntities[idx];
-    scene.remove(ent.group);
-    delete entityMap[id];
-    customEntities.splice(idx, 1);
-
-    if (focusKey === id) {
-      focusKey = 'center';
-      document.getElementById('focus-target').value = 'center';
-    }
-    rebuildFocusDropdown();
-    updateStatsHUD();
-  }
-
-  function deleteCreation(id) {
-    const ent = customEntities.find(e => e.id === id);
-    const label = ent ? ent.name : 'Creation';
-    removeEntityFromScene(id);
-    persistEntities();
-    renderRosterList();
-    updateFeed('Creation Removed', label, 'Removed "' + label + '" from the sanctuary.');
-  }
-
-  function rebuildFocusDropdown() {
-    const sel = document.getElementById('focus-target');
-    const prev = sel.value;
-    sel.innerHTML = '<option value="center">📷 View: Full Sanctuary</option>';
-    customEntities.forEach(item => {
-      const opt = document.createElement('option');
-      opt.value = item.id;
-      const icon = item.type === 'character' ? '🐾' : item.type === 'building' ? '🏛' : '🌿';
-      opt.textContent = '📷 Follow: ' + icon + ' ' + item.name;
-      sel.appendChild(opt);
-    });
-    if (entityMap[prev]) sel.value = prev;
-  }
-
-  function spawnConfirmedEntity(item, saveToLocal) {
-    const tex = new THREE.TextureLoader().load(item.dataUrl);
-    const group = new THREE.Group();
-
-    const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-    const sprite = new THREE.Sprite(spriteMat);
-
-    const labelTex = createNameBadgeTexture(item.name, item.type);
-    const labelSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex, transparent: true }));
-
-    if (item.type === 'character') {
-      const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.75, 0.88, 0.16, 18),
-        new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.6 })
-      );
-      disc.position.y = 0.08;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.8, 0.92, 24),
-        new THREE.MeshBasicMaterial({ color: 0x7dd3a8, side: THREE.DoubleSide })
-      );
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17;
-
-      sprite.scale.set(1.9, 1.9, 1);
-      sprite.position.y = 1.18;
-      labelSprite.scale.set(2.1, 0.52, 1);
-      labelSprite.position.y = 2.4;
-      group.add(disc, ring, sprite, labelSprite);
-
-    } else if (item.type === 'building') {
-      const base = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 0.36, 2.4),
-        new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.7 })
-      );
-      base.position.y = 0.18;
-      group.add(base);
-
-      [-1.45, 1.45].forEach(px => {
-        const lantern = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.24, 0),
-          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706 })
-        );
-        lantern.position.set(px, 0.55, 0.95);
-        group.add(lantern);
-      });
-
-      sprite.scale.set(3.4, 3.4, 1);
-      sprite.position.y = 2.05;
-      labelSprite.scale.set(2.4, 0.6, 1);
-      labelSprite.position.y = 4.05;
-      group.add(sprite, labelSprite);
-
-    } else {
-      const planter = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.1, 1.25, 0.32, 16),
-        new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8 })
-      );
-      planter.position.y = 0.16;
-      const soil = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 0.95, 0.34, 16),
-        new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.95 })
-      );
-      soil.position.y = 0.17;
-
-      sprite.scale.set(2.1, 2.1, 1);
-      sprite.position.y = 1.3;
-      labelSprite.scale.set(2.0, 0.5, 1);
-      labelSprite.position.y = 2.6;
-      group.add(planter, soil, sprite, labelSprite);
-    }
-
-    group.position.set(Math.cos(item.angle) * item.radius, 0, Math.sin(item.angle) * item.radius);
-    scene.add(group);
-
-    customEntities.push({
-      id: item.id,
-      name: item.name,
-      type: item.type,
-      dataUrl: item.dataUrl,
-      rawDataUrl: item.rawDataUrl || item.dataUrl,
-      stripBg: item.stripBg !== false,
-      tolerance: item.tolerance || 32,
-      angle: item.angle,
-      radius: item.radius,
-      speed: item.speed,
-      group: group,
-      sprite: sprite
-    });
-    entityMap[item.id] = group;
-
-    rebuildFocusDropdown();
-    updateStatsHUD();
-    if (saveToLocal) persistEntities();
-  }
-
-  function confirmAndSpawn() {
-    if (!pendingProcessedDataUrl) return;
-    const name = document.getElementById('creation-name').value.trim() || 'Sanctuary Creation';
-    const type = document.getElementById('creation-type').value;
-    const stripBg = document.getElementById('auto-cutout').checked;
-    const tolerance = parseInt(document.getElementById('bg-tolerance').value, 10) || 32;
-
-    if (editingEntityId) {
-      const existing = customEntities.find(e => e.id === editingEntityId);
-      const keepAngle = existing ? existing.angle : Math.random() * Math.PI * 2;
-      const keepRadius = existing ? existing.radius : (type === 'building' ? 8.5 : 4.5);
-      const id = editingEntityId;
-
-      removeEntityFromScene(id);
-      spawnConfirmedEntity({
-        id: id,
-        name: name,
-        type: type,
-        dataUrl: pendingProcessedDataUrl,
-        rawDataUrl: pendingRawDataUrl,
-        stripBg: stripBg,
-        tolerance: tolerance,
-        angle: keepAngle,
-        radius: keepRadius,
-        speed: type === 'character' ? 0.32 : 0
-      }, true);
-
-      closeConfirmModal();
-      updateFeed('Creation Updated', name, 'Updated "' + name + '" (' + type + ') in your sanctuary.');
-      return;
-    }
-
-    const item = {
-      id: 'ent_' + Date.now(),
-      name: name,
-      type: type,
-      dataUrl: pendingProcessedDataUrl,
-      rawDataUrl: pendingRawDataUrl,
-      stripBg: stripBg,
-      tolerance: tolerance,
-      angle: Math.random() * Math.PI * 2,
-      radius: type === 'building' ? (7.5 + Math.random() * 3.5) : (3.2 + Math.random() * 4.8),
-      speed: type === 'character' ? (0.26 + Math.random() * 0.14) : 0
-    };
-
-    spawnConfirmedEntity(item, true);
-    closeConfirmModal();
-    updateFeed('Creation Confirmed', name, 'Placed "' + name + '" (' + type + ') into your southern sanctuary.');
-  }
-
-  function persistEntities() {
-    try {
-      const toSave = customEntities.map(e => ({
-        id: e.id, name: e.name, type: e.type, dataUrl: e.dataUrl,
-        rawDataUrl: e.rawDataUrl, stripBg: e.stripBg, tolerance: e.tolerance,
-        angle: e.angle, radius: e.radius, speed: e.speed
-      }));
-      localStorage.setItem('sanctuary_custom_entities_v1', JSON.stringify(toSave));
-    } catch (e) {}
-  }
-
-  try {
-    const saved = JSON.parse(localStorage.getItem('sanctuary_custom_entities_v1') || '[]');
-    saved.forEach(item => spawnConfirmedEntity(item, false));
-  } catch (e) {}
-
-  // --- MANAGE ROSTER MODAL ---
-  function openManageModal() {
-    renderRosterList();
-    document.getElementById('manage-modal').classList.add('open');
-  }
-
-  function closeManageModal() {
-    document.getElementById('manage-modal').classList.remove('open');
-  }
-
-  function renderRosterList() {
-    const list = document.getElementById('roster-list');
-    if (!customEntities.length) {
-      list.innerHTML = '<p style="text-align:center; color:#a3baa9; padding:18px; font-size:0.84rem;">No custom creations yet. Tap "+ Add Photo" to create your first character, building, or plant.</p>';
-      return;
-    }
-    list.innerHTML = customEntities.map(ent => `
-      <div class="roster-item">
-        <div class="roster-info">
-          <img class="roster-thumb" src="${ent.dataUrl}" alt="" />
-          <div class="roster-meta">
-            <strong>${escapeHtml(ent.name)}</strong>
-            <span>${ent.type}</span>
-          </div>
-        </div>
-        <div class="roster-btns">
-          <button class="alt" onclick="openEditModal('${ent.id}')">Edit</button>
-          <button class="danger" onclick="deleteCreation('${ent.id}')">Delete</button>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
-  }
-
-  function updateStatsHUD() {
-    document.getElementById('world-stats').textContent = 'Custom Creations: ' + customEntities.length + ' • Builds: ' + stoneBuilds;
-  }
-  updateStatsHUD();
-
-  function setCameraFocus(val) { focusKey = val; }
-
-  // --- 7. AUTONOMOUS ANTIQUITECH & SACRED GEOMETRY ENGINE ---
-  const DISCOVERIES = [
-    { tag: 'Cymatics & Frequency', who: 'Sanctuary Acoustic Circle', type: 'garden', text: 'Tuned stone water channels to 432Hz standing-wave geometry to nourish sanctuary flora.' },
-    { tag: 'Sacred Stone Architecture', who: 'Megalithic Guild', type: 'arch', text: 'Raised a dry-stacked Golden Ratio stone portal aligned to solar light.' },
-    { tag: 'Atmospheric Antiquitech', who: 'Ether-Coil Workshop', type: 'spire', text: 'Completed a passive copper-coil and quartz-apex spire to harmonize ambient telluric energy.' }
-  ];
-
-  let discoveryIdx = 0;
-  let userSeedQueue = [];
-
-  function advanceAutonomousBuild() {
-    const a = (stoneBuilds * 1.15) + 0.4;
-    const r = 8.5 + (stoneBuilds % 3) * 2.5;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-
-    if (userSeedQueue.length > 0) {
-      const seed = userSeedQueue.shift();
-      buildSacredStoneStructure(x, z, 'spire');
-      spawnCrystalCluster(x + 1.3, z + 0.9);
-      updateStatsHUD();
-      updateFeed('Optional Seed Synthesized', 'Study: "' + seed + '"', 'The community wove "' + seed + '" into a new quartz-copper resonance node.');
-      return;
-    }
-
-    const d = DISCOVERIES[discoveryIdx % DISCOVERIES.length];
-    discoveryIdx++;
-    buildSacredStoneStructure(x, z, d.type);
-    if (Math.random() > 0.35) spawnDetailedTree(x * 1.38, z * 1.38);
-    updateStatsHUD();
-    updateFeed(d.tag, d.who, d.text);
-  }
-
-  setInterval(advanceAutonomousBuild, 24000);
-
-  function plantOptionalSeed() {
-    const inp = document.getElementById('chat-input');
-    const val = inp.value.trim();
-    if (!val) return;
-    inp.value = '';
-    userSeedQueue.push(val);
-    updateFeed('Optional Seed Planted', '@raincloudeie', 'Planted "' + val + '" in the study circle—the community will weave it into the next build.');
-  }
-
-  const SKIES = [
-    { name: 'Golden Dawn', bg: 0x162821, sun: 0xffd28a, intensity: 1.3 },
-    { name: 'Solar Zenith', bg: 0x1d3832, sun: 0xffffff, intensity: 1.5 },
-    { name: 'Starry Hearth', bg: 0x101422, sun: 0xf97316, intensity: 0.65 }
-  ];
-  let skyIdx = 0;
-  function cycleTimeOfDay() {
-    skyIdx = (skyIdx + 1) % SKIES.length;
-    const s = SKIES[skyIdx];
-    scene.background.setHex(s.bg);
-    scene.fog.color.setHex(s.bg);
-    sunLight.color.setHex(s.sun);
-    sunLight.intensity = s.intensity;
-    document.getElementById('time-label').textContent = s.name;
-  }
-
-  function updateFeed(tag, speaker, text) {
-    document.getElementById('live-dialogue').innerHTML =
-      '<span class="tag">' + tag + '</span><strong>' + speaker + '</strong><span>' + text + '</span>';
-  }
-
-  function playLocalSong(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const audio = document.getElementById('bg-audio');
-    audio.src = URL.createObjectURL(file);
-    audio.style.display = 'block';
-    audio.play();
-    updateFeed('Cymatic Soundscape', 'Sanctuary Soundtrack', 'Playing: ' + file.name);
-  }
-
-  // --- 8. TOUCH ORBIT & ANIMATION LOOP ---
-  let dragging = false, lastX = 0, lastY = 0;
-  canvas.addEventListener('pointerdown', function(e) { dragging = true; lastX = e.clientX; lastY = e.clientY; });
-  window.addEventListener('pointerup', function() { dragging = false; });
-  window.addEventListener('pointermove', function(e) {
-    if (!dragging) return;
-    camAngle -= (e.clientX - lastX) * 0.008;
-    camHeight = Math.max(2.5, Math.min(22, camHeight + (e.clientY - lastY) * 0.05));
-    lastX = e.clientX; lastY = e.clientY;
-  });
-
-  let clock = 0;
-  function animate() {
-    requestAnimationFrame(animate);
-    clock += 0.02;
-
-    for (let i = 0; i < cymaticRings.length; i++) {
-      const pulse = 1 + Math.sin(clock * 2.5 - i * 0.85) * 0.08;
-      cymaticRings[i].scale.set(pulse, pulse, 1);
-    }
-
-    for (let i = 0; i < customEntities.length; i++) {
-      const ent = customEntities[i];
-      if (ent.type === 'character') {
-        ent.angle += 0.0055 * ent.speed;
-        ent.group.position.x = Math.cos(ent.angle) * ent.radius;
-        ent.group.position.z = Math.sin(ent.angle) * ent.radius;
-        ent.sprite.position.y = 1.18 + Math.sin(clock * 3.2 + i) * 0.16;
-      } else if (ent.type === 'plant') {
-        ent.sprite.material.rotation = Math.sin(clock * 1.8 + i) * 0.04;
-      }
-    }
-
-    if (!dragging) camAngle += 0.0012;
-    const targetPos = (focusKey !== 'center' && entityMap[focusKey])
-      ? entityMap[focusKey].position
-      : new THREE.Vector3(0, 1.2, 0);
-    const activeDist = focusKey === 'center' ? camDist : 6.2;
-
-    camera.position.set(
-      targetPos.x + Math.sin(camAngle) * activeDist,
-      targetPos.y + (focusKey === 'center' ? camHeight : 2.7),
-      targetPos.z + Math.cos(camAngle) * activeDist
-    );
-    camera.lookAt(targetPos.x, targetPos.y + 0.6, targetPos.z);
-
-    fireBase.scale.y = 0.9 + Math.sin(clock * 12) * 0.15;
-    fireLight.intensity = 2.2 + Math.sin(clock * 15) * 0.4;
-    motes.rotation.y = clock * 0.04;
-
-    renderer.render(scene, camera);
-  }
-  animate();
-
-  window.addEventListener('resize', function() {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
-</script>
-</body>
-</html>
+  function spawnCreationInScene(item) {
+    if (sceneObjects[item.id]) scene.remove(sceneObjects[item.id].group);
+    const g
