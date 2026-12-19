@@ -85,6 +85,7 @@
     }
     .manage-item span { font-size: 0.84rem; color: #f3f7f4; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .manage-item small { color: #7dd3a8; font-size: 0.7rem; display: block; }
+    .backup-row { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid #2f4d3c; }
   </style>
 </head>
 <body>
@@ -99,7 +100,7 @@
 <div class="hud-feed" id="live-dialogue">
   <span class="tag">Self-Building Sacred Sanctuary</span>
   <strong>Ready for Your Creations</strong>
-  <span>Glowing quartz, cymatic springs, and hearth lighting are active. Tap <b>+ Add Photo</b> to bring your cropped Nimbus characters to life!</span>
+  <span>Characters now save permanently in high-capacity device storage (IndexedDB). Tap <b>+ Add Photo</b> to bring your cropped Nimbus characters to life!</span>
 </div>
 
 <div class="hud-bottom">
@@ -124,6 +125,7 @@
 <!-- HIDDEN FILE PICKERS -->
 <input type="file" id="new-img-input" accept="image/*" style="display:none" onchange="handleImageSelected(event)" />
 <input type="file" id="replace-img-input" accept="image/*" style="display:none" onchange="handleImageReplaced(event)" />
+<input type="file" id="import-backup-input" accept=".json" style="display:none" onchange="importBackup(event)" />
 
 <!-- CONFIRM & EDIT MODAL -->
 <div class="modal-backdrop" id="editor-modal">
@@ -170,11 +172,63 @@
   <div class="modal-card">
     <h3>Manage Sanctuary Creations</h3>
     <div id="manage-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <div class="backup-row">
+      <button class="alt" style="flex:1; font-size:0.74rem;" onclick="exportBackup()">⬇ Save Backup</button>
+      <button class="alt" style="flex:1; font-size:0.74rem;" onclick="document.getElementById('import-backup-input').click()">⬆ Load Backup</button>
+    </div>
     <button class="alt" onclick="document.getElementById('manage-modal').classList.remove('open')">Close</button>
   </div>
 </div>
 
 <script>
+  // --- 0. HIGH-CAPACITY PERMANENT STORAGE (INDEXEDDB) ---
+  const DB_NAME = 'SouthernSanctuaryDB';
+  const STORE_NAME = 'creations';
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = e => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function dbSaveItem(item) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(item);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function dbDeleteItem(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function dbGetAll() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   // --- 1. THREE.JS SCENE + BUILT-IN GLOW (BLOOM) FILTER ---
   const canvas = document.getElementById('world-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -197,9 +251,7 @@
   composer.addPass(new THREE.RenderPass(scene, camera));
   const bloomPass = new THREE.UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.42, // glow strength
-    0.55, // glow radius
-    0.72  // brightness threshold
+    0.42, 0.55, 0.72
   );
   composer.addPass(bloomPass);
 
@@ -331,7 +383,7 @@
   buildSacredStone(0, -8.5, 'arch');
 
   // --- 5. PHOTO-TO-3D STANDEE ENGINE (EDGE-SAFE FLOOD FILL) ---
-  let creations = JSON.parse(localStorage.getItem('sanctuary_creations') || '[]');
+  let creations = [];
   const sceneObjects = {};
   let editingId = null;
   let pendingRawDataUrl = null;
@@ -464,27 +516,34 @@
     refreshDropdownAndStats();
   }
 
-  function saveCreation() {
+  async function saveCreation() {
     const name = document.getElementById('creation-name').value.trim() || 'Sanctuary Creation';
     const category = document.getElementById('creation-category').value;
+    let item;
     if (editingId) {
       const idx = creations.findIndex(c => c.id === editingId);
       if (idx !== -1) {
-        creations[idx] = { ...creations[idx], name, category, rawData: pendingRawDataUrl, imgData: pendingProcessedDataUrl };
-        spawnCreationInScene(creations[idx]);
+        item = { ...creations[idx], name, category, rawData: pendingRawDataUrl, imgData: pendingProcessedDataUrl };
+        creations[idx] = item;
       }
     } else {
-      const item = {
+      item = {
         id: 'cr_' + Date.now(), name, category,
         rawData: pendingRawDataUrl, imgData: pendingProcessedDataUrl,
         angle: Math.random() * Math.PI * 2,
         radius: category === 'character' ? 3.5 + Math.random() * 2.8 : 7.8 + Math.random() * 3.2
       };
       creations.push(item);
-      spawnCreationInScene(item);
-      updateFeed("New Creation Placed", name, `${name} (${category}) has joined your 3D Southern Sanctuary.`);
     }
-    localStorage.setItem('sanctuary_creations', JSON.stringify(creations));
+    if (item) {
+      spawnCreationInScene(item);
+      try {
+        await dbSaveItem(item);
+        updateFeed("Saved Permanently", name, `${name} (${category}) is saved safely in your browser storage and will stay here when you refresh.`);
+      } catch (err) {
+        updateFeed("Save Warning", "Storage Issue", "Could not save permanently: " + err.message);
+      }
+    }
     closeEditorModal();
   }
 
@@ -515,13 +574,47 @@
     renderCutoutPreview();
   }
 
-  function deleteCreation(id) {
+  async function deleteCreation(id) {
     if (sceneObjects[id]) { scene.remove(sceneObjects[id].group); delete sceneObjects[id]; }
     creations = creations.filter(c => c.id !== id);
-    localStorage.setItem('sanctuary_creations', JSON.stringify(creations));
+    await dbDeleteItem(id).catch(() => {});
     if (focusKey === id) focusKey = 'center';
     refreshDropdownAndStats();
     openManageModal();
+  }
+
+  // Backup Export & Import (JSON file)
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(creations)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'sanctuary_characters_backup.json';
+    a.click();
+  }
+
+  function importBackup(e) {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      try {
+        const list = JSON.parse(ev.target.result);
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (!creations.some(c => c.id === item.id)) {
+              creations.push(item);
+              spawnCreationInScene(item);
+              await dbSaveItem(item);
+            }
+          }
+          openManageModal();
+          updateFeed("Backup Restored", "Imported", `Restored ${list.length} creations into your Sanctuary.`);
+        }
+      } catch (err) {
+        updateFeed("Import Error", "Invalid File", "Could not read that backup file.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   }
 
   function refreshDropdownAndStats() {
@@ -532,8 +625,24 @@
     document.getElementById('world-stats').textContent = `Creations: ${creations.length} • Builds: ${stoneBuilds}`;
   }
 
-  creations.forEach(spawnCreationInScene);
-  refreshDropdownAndStats();
+  // Load saved characters on startup (IndexedDB + migrate old localStorage if any)
+  (async function initSavedCreations() {
+    try {
+      const legacy = JSON.parse(localStorage.getItem('sanctuary_creations') || '[]');
+      if (legacy.length) {
+        for (const item of legacy) { await dbSaveItem(item); }
+        localStorage.removeItem('sanctuary_creations');
+      }
+      creations = await dbGetAll();
+      creations.forEach(spawnCreationInScene);
+      refreshDropdownAndStats();
+      if (creations.length) {
+        updateFeed("Sanctuary Loaded", `Welcome Back`, `Loaded ${creations.length} saved creation(s) from device storage.`);
+      }
+    } catch (err) {
+      updateFeed("Storage Notice", "Startup", "Ready to add creations.");
+    }
+  })();
 
   // --- 6. AUTONOMOUS DISCOVERY, SEED BOX, SKY & AUDIO ---
   const DISCOVERIES = [
