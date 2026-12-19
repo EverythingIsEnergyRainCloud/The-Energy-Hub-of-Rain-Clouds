@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#0d1812" />
   <title>Southern Sanctuary — Self-Building 3D World</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #0d1812; color: #f3f7f4; overflow: hidden; width: 100vw; height: 100vh; }
@@ -93,7 +99,7 @@
 <div class="hud-feed" id="live-dialogue">
   <span class="tag">Self-Building Sacred Sanctuary</span>
   <strong>Ready for Your Creations</strong>
-  <span>The world builds stone arches, copper-quartz spires, and cymatic channels autonomously. Tap <b>+ Add Photo</b> to bring your Nimbus &amp; sanctuary art to life!</span>
+  <span>Glowing quartz, cymatic springs, and hearth lighting are active. Tap <b>+ Add Photo</b> to bring your cropped Nimbus characters to life!</span>
 </div>
 
 <div class="hud-bottom">
@@ -169,7 +175,7 @@
 </div>
 
 <script>
-  // --- 1. HIGH-DETAIL THREE.JS SETUP ---
+  // --- 1. THREE.JS SCENE + BUILT-IN GLOW (BLOOM) FILTER ---
   const canvas = document.getElementById('world-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -186,6 +192,16 @@
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
   let camAngle = 0.65, camHeight = 8.2, camDist = 17;
   let focusKey = 'center';
+
+  const composer = new THREE.EffectComposer(renderer);
+  composer.addPass(new THREE.RenderPass(scene, camera));
+  const bloomPass = new THREE.UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.42, // glow strength
+    0.55, // glow radius
+    0.72  // brightness threshold
+  );
+  composer.addPass(bloomPass);
 
   // --- 2. PROCEDURAL TEXTURES (GRASS, MASONRY STONE, BARK) ---
   function makeTex(type) {
@@ -409,4 +425,207 @@
 
   function spawnCreationInScene(item) {
     if (sceneObjects[item.id]) scene.remove(sceneObjects[item.id].group);
-    const g
+    const g = new THREE.Group();
+    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.78 });
+
+    if (item.category === 'character') {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.16, 20), stoneMat);
+      disc.position.y = 0.08; disc.receiveShadow = true; g.add(disc);
+    } else if (item.category === 'building') {
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.36, 2.2), stoneMat);
+      plinth.position.y = 0.18; plinth.castShadow = true; plinth.receiveShadow = true; g.add(plinth);
+      const qMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, roughness: 0.15 });
+      [-1.35, 1.35].forEach(lx => {
+        const lan = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), qMat);
+        lan.position.set(lx, 0.65, 0.85); g.add(lan);
+      });
+    } else {
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.28, 12), stoneMat);
+      bed.position.y = 0.14; bed.receiveShadow = true; g.add(bed);
+    }
+
+    const tex = new THREE.TextureLoader().load(item.imgData);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+    const h = item.category === 'building' ? 3.2 : (item.category === 'plant' ? 2.4 : 1.9);
+    sprite.scale.set(h, h, 1);
+    sprite.position.y = h / 2 + 0.18;
+    g.add(sprite);
+
+    const label = makeNameplateSprite(item.name);
+    label.position.y = h + 0.6;
+    g.add(label);
+
+    const ang = item.angle ?? Math.random() * Math.PI * 2;
+    const rad = item.radius ?? (item.category === 'character' ? 3.6 + Math.random() * 2.8 : 7.5 + Math.random() * 3.5);
+    g.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
+    scene.add(g);
+
+    sceneObjects[item.id] = { group: g, sprite, category: item.category, angle: ang, radius: rad, speed: 0.25 + Math.random() * 0.12 };
+    refreshDropdownAndStats();
+  }
+
+  function saveCreation() {
+    const name = document.getElementById('creation-name').value.trim() || 'Sanctuary Creation';
+    const category = document.getElementById('creation-category').value;
+    if (editingId) {
+      const idx = creations.findIndex(c => c.id === editingId);
+      if (idx !== -1) {
+        creations[idx] = { ...creations[idx], name, category, rawData: pendingRawDataUrl, imgData: pendingProcessedDataUrl };
+        spawnCreationInScene(creations[idx]);
+      }
+    } else {
+      const item = {
+        id: 'cr_' + Date.now(), name, category,
+        rawData: pendingRawDataUrl, imgData: pendingProcessedDataUrl,
+        angle: Math.random() * Math.PI * 2,
+        radius: category === 'character' ? 3.5 + Math.random() * 2.8 : 7.8 + Math.random() * 3.2
+      };
+      creations.push(item);
+      spawnCreationInScene(item);
+      updateFeed("New Creation Placed", name, `${name} (${category}) has joined your 3D Southern Sanctuary.`);
+    }
+    localStorage.setItem('sanctuary_creations', JSON.stringify(creations));
+    closeEditorModal();
+  }
+
+  function openManageModal() {
+    const list = document.getElementById('manage-list');
+    list.innerHTML = creations.length ? creations.map(c => `
+      <div class="manage-item">
+        <div><span>${c.name}</span><small>${c.category}</small></div>
+        <div style="display:flex; gap:5px;">
+          <button class="alt" style="padding:5px 8px;" onclick="editCreation('${c.id}')">Edit</button>
+          <button class="danger" style="padding:5px 8px;" onclick="deleteCreation('${c.id}')">Delete</button>
+        </div>
+      </div>
+    `).join('') : '<p style="font-size:0.84rem; color:#a3baa9;">No custom creations added yet.</p>';
+    document.getElementById('manage-modal').classList.add('open');
+  }
+
+  function editCreation(id) {
+    const item = creations.find(c => c.id === id); if (!item) return;
+    document.getElementById('manage-modal').classList.remove('open');
+    editingId = id;
+    pendingRawDataUrl = item.rawData || item.imgData;
+    document.getElementById('modal-title').textContent = 'Edit Sanctuary Creation';
+    document.getElementById('confirm-save-btn').textContent = 'Save Changes';
+    document.getElementById('creation-name').value = item.name;
+    document.getElementById('creation-category').value = item.category;
+    document.getElementById('editor-modal').classList.add('open');
+    renderCutoutPreview();
+  }
+
+  function deleteCreation(id) {
+    if (sceneObjects[id]) { scene.remove(sceneObjects[id].group); delete sceneObjects[id]; }
+    creations = creations.filter(c => c.id !== id);
+    localStorage.setItem('sanctuary_creations', JSON.stringify(creations));
+    if (focusKey === id) focusKey = 'center';
+    refreshDropdownAndStats();
+    openManageModal();
+  }
+
+  function refreshDropdownAndStats() {
+    const sel = document.getElementById('focus-target');
+    sel.innerHTML = '<option value="center">📷 View: Full Sanctuary</option>' +
+      creations.map(c => `<option value="${c.id}">📷 Follow: ${c.name}</option>`).join('');
+    sel.value = focusKey;
+    document.getElementById('world-stats').textContent = `Creations: ${creations.length} • Builds: ${stoneBuilds}`;
+  }
+
+  creations.forEach(spawnCreationInScene);
+  refreshDropdownAndStats();
+
+  // --- 6. AUTONOMOUS DISCOVERY, SEED BOX, SKY & AUDIO ---
+  const DISCOVERIES = [
+    { tag: "Sacred Stone Architecture", who: "Autonomous Guild", type: "arch", text: "Raised a dry-stacked Golden Ratio stone portal aligned to morning light." },
+    { tag: "Atmospheric Antiquitech", who: "Autonomous Guild", type: "spire", text: "Completed a copper-coil & quartz atmospheric spire beside the spring." }
+  ];
+  let discIdx = 0, seedQueue = [];
+  function advanceAutonomousBuild() {
+    const a = stoneBuilds * 1.2 + 0.5, r = 9.5 + (stoneBuilds % 3) * 2.2;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (seedQueue.length) {
+      const seed = seedQueue.shift();
+      buildSacredStone(x, z, 'spire');
+      updateFeed("Optional Seed Synthesized", `Study: "${seed}"`, `Wove "${seed}" into a new copper-quartz resonance node.`);
+    } else {
+      const d = DISCOVERIES[discIdx++ % DISCOVERIES.length];
+      buildSacredStone(x, z, d.type);
+      updateFeed(d.tag, d.who, d.text);
+    }
+    refreshDropdownAndStats();
+  }
+  setInterval(advanceAutonomousBuild, 26000);
+
+  function plantOptionalSeed() {
+    const inp = document.getElementById('chat-input'); const v = inp.value.trim(); if (!v) return;
+    inp.value = ''; seedQueue.push(v);
+    updateFeed("Optional Seed Planted", "@raincloudeie", `Planted "${v}"—it will be woven into the next autonomous build.`);
+  }
+  const SKIES = [
+    { name: "Golden Dawn", bg: 0x162821, sun: 0xffd28a, intensity: 1.35 },
+    { name: "Solar Zenith", bg: 0x1d3832, sun: 0xffffff, intensity: 1.55 },
+    { name: "Starry Hearth", bg: 0x101422, sun: 0xf97316, intensity: 0.65 }
+  ];
+  let skyIdx = 0;
+  function cycleTimeOfDay() {
+    const s = SKIES[++skyIdx % SKIES.length];
+    scene.background.setHex(s.bg); scene.fog.color.setHex(s.bg);
+    sunLight.color.setHex(s.sun); sunLight.intensity = s.intensity;
+    document.getElementById('time-label').textContent = s.name;
+  }
+  function updateFeed(tag, who, text) {
+    document.getElementById('live-dialogue').innerHTML = `<span class="tag">${tag}</span><strong>${who}</strong><span>${text}</span>`;
+  }
+  function playLocalSong(e) {
+    const f = e.target.files[0]; if (!f) return;
+    const a = document.getElementById('bg-audio'); a.src = URL.createObjectURL(f); a.style.display = 'block'; a.play();
+    updateFeed("Sanctuary Soundtrack", "Now Playing", f.name);
+  }
+
+  // --- 7. TOUCH ORBIT & LOOP ---
+  let dragging = false, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  window.addEventListener('pointerup', () => dragging = false);
+  window.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    camAngle -= (e.clientX - lx) * 0.008;
+    camHeight = Math.max(2.5, Math.min(22, camHeight + (e.clientY - ly) * 0.05));
+    lx = e.clientX; ly = e.clientY;
+  });
+
+  let clock = 0;
+  (function animate() {
+    requestAnimationFrame(animate); clock += 0.02;
+    cymaticRings.forEach((ring, i) => {
+      const p = 1 + Math.sin(clock * 2.5 - i * 0.85) * 0.08;
+      ring.scale.set(p, p, 1);
+    });
+    Object.values(sceneObjects).forEach(obj => {
+      if (obj.category === 'character') {
+        obj.angle += 0.004 * obj.speed;
+        obj.group.position.x = Math.cos(obj.angle) * obj.radius;
+        obj.group.position.z = Math.sin(obj.angle) * obj.radius;
+        obj.sprite.position.y = 1.13 + Math.sin(clock * 2.8 + obj.angle) * 0.14;
+      } else if (obj.category === 'plant') {
+        obj.sprite.material.rotation = Math.sin(clock * 1.4 + obj.angle) * 0.04;
+      }
+    });
+    if (!dragging) camAngle += 0.0012;
+    const tgt = (focusKey !== 'center' && sceneObjects[focusKey]) ? sceneObjects[focusKey].group.position : new THREE.Vector3(0, 1.2, 0);
+    const dist = focusKey === 'center' ? camDist : 6.2;
+    camera.position.set(tgt.x + Math.sin(camAngle) * dist, tgt.y + (focusKey === 'center' ? camHeight : 2.6), tgt.z + Math.cos(camAngle) * dist);
+    camera.lookAt(tgt.x, tgt.y + 0.5, tgt.z);
+    fireBase.scale.y = 0.9 + Math.sin(clock * 12) * 0.15;
+    motes.rotation.y = clock * 0.04;
+    composer.render();
+  })();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+  });
+</script>
+</body>
+</html>
