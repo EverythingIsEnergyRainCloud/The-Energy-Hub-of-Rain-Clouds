@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0d1812" />
   <title>Southern Sanctuary — Autonomous 3D World</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
@@ -101,7 +102,7 @@
 <div class="hud-feed" id="live-dialogue">
   <span class="tag">SoulScript Autonomous Charter</span>
   <strong>Ready for Seeds &amp; Creations</strong>
-  <span>Pick a build type or plant a seed like <b>"build a greenhouse"</b> or <b>"research sound healing"</b>. Open <b>✎ Manage</b> to tap <b>Auto-Tag Saved Roster</b> anytime.</span>
+  <span>1-finger orbit, 2-finger pinch zoom, and pan enabled. Plant a seed like <b>"build a greenhouse"</b> or <b>"research sound healing"</b>.</span>
 </div>
 
 <div class="hud-bottom">
@@ -229,29 +230,24 @@
 <script>
   // --- 0. BUILT-IN 31-CHARACTER CHART DICTIONARY ---
   const CHART_ROSTER = {
-    // Nimbus & Its Evolutions (5)
     "nimbus": { family: "Nimbus & Its Evolutions", typing: "Base form • The Marshmallow Creature", desc: "Sunrise-orange fluff, deep teal floppy bunny ears, sky-blue fox tail, lilac feet, and red dragon wings." },
     "puffalope": { family: "Nimbus & Its Evolutions", typing: "Fairy / Flying • The Cloud Hare", desc: "Dawn-rose pink fur, cream belly, streaming lavender ears, and pearl-white wings edged in gold. Evolves riding the dawn breeze." },
     "nimbunny": { family: "Nimbus & Its Evolutions", typing: "Fairy / Flying • The Marshmallow", desc: "Marshmallow-white fur, pastel pink ears and wings, and a fluffy cream tail used to stash marshmallows and star treats." },
     "cloudrake": { family: "Nimbus & Its Evolutions", typing: "Dragon / Fairy • The Sunrise Dragon", desc: "Pocket-sized golden sunrise dragon with amber ears, sparkling rose-gold wings, and tiny proud puffs of steam." },
     "mallowdrake": { family: "Nimbus & Its Evolutions", typing: "Fire / Fairy • The Ember", desc: "Deep ember red-orange fur, charcoal ears, glowing coal-like wings, and a small flame at the tip of its smoky tail." },
-    // The Moon Forms (4)
     "moonflop": { family: "The Moon Forms", typing: "Fairy / Flying • The Floppy Moon Form", desc: "Peaceful blue-and-lavender moon form of Nimbus with sleepy long ears and glowing crescent charm." },
     "lullabun": { family: "The Moon Forms", typing: "Fairy • The Lullaby Form", desc: "Soft lilac lullaby form of Nimbus carrying a warm heart crest to bring calm evening rest." },
     "mallowmoon": { family: "The Moon Forms", typing: "Fairy / Flying • The Moonlit Marshmallow Form", desc: "Deep starry-indigo moonlit form speckled with constellations and carrying a glowing golden star." },
     "lunalope": { family: "The Moon Forms", typing: "Fairy / Flying • The Moon Hare Form", desc: "Sunrise-and-moonlight hare form balancing warm amber hues with cool celestial blue." },
-    // The Newcomers (4)
     "cymatix": { family: "The Newcomers", typing: "Fairy / Flying • The Pattern-Weaver", desc: "Soft white-and-aqua newcomer who weaves cymatic water ripples and sacred standing-wave geometry." },
     "hz-hopper": { family: "The Newcomers", typing: "Fairy • The Little Tuner", desc: "Sage-green frequency tuner who harmonizes sanctuary acoustics and hums gentle resonance tones." },
     "spireling": { family: "The Newcomers", typing: "Dragon / Fairy • The Ruin-Keeper", desc: "Earthy bronze-and-moss guardian of dry-stacked stone arches, ruins, and ancient sanctuary craftsmanship." },
     "aetherpuff": { family: "The Newcomers", typing: "Dragon / Fairy • The Sky-Dreamer", desc: "Deep indigo-and-crystal sky dreamer attuned to open air, stars, and atmospheric copper-quartz spires." },
-    // The Assistants' Creations (5)
     "prismalope": { family: "The Assistants' Creations", typing: "Fairy / Flying • The Archive Companion", desc: "Warm pastel-lavender archive companion carrying the sanctuary's knowledge book and crystal prism light." },
     "glimmerdrake": { family: "The Assistants' Creations", typing: "Cloud / Spark • The Cloud-Spark Companion", desc: "Tiny golden cloud-spark dragon darting playfully with flashes of morning curiosity." },
     "quillipuff": { family: "The Assistants' Creations", typing: "Mist / Glow • The Thought-Weaver Companion", desc: "Fluffy mist-and-glow companion who weaves stories, creative ideas, and gentle reflections." },
     "nebulopuff": { family: "The Assistants' Creations", typing: "Star / Aether • The Cosmic Insight Companion", desc: "Iridescent lavender cosmic puff glowing with quiet nebula shimmer and big-picture wonder." },
     "emberbun": { family: "The Assistants' Creations", typing: "Ember / Ink • The Hearth-Side Companion", desc: "Cream-and-peach hearth-side bunny keeping warm light, poetry, and comfort beside the fire." },
-    // The Zodiac Family (13)
     "emberpuff": { family: "The Zodiac Family", typing: "Fire • Aries · The Spark-Starter", desc: "Warm orange spark-starter crowned with a tiny flame, eager to kick off new builds and adventures." },
     "bloomalope": { family: "The Zodiac Family", typing: "Earth • Taurus · The Grower", desc: "Leaf-green grounded grower who tends sanctuary gardens, herbs, and slow steady abundance." },
     "breezebun": { family: "The Zodiac Family", typing: "Air / Wind • Gemini · The Connector", desc: "Sky-blue breeze bunny who carries ideas between neighbors and keeps conversations lively." },
@@ -308,7 +304,7 @@
     });
   }
 
-  // --- 2. THREE.JS + GLOWING BLOOM SETUP ---
+  // --- 2. THREE.JS + ORBITCONTROLS + BLOOM COMPOSER ---
   const canvas = document.getElementById('world-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -316,27 +312,45 @@
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x162821);
-  scene.fog = new THREE.FogExp2(0x162821, 0.017);
+  scene.fog = new THREE.FogExp2(0x162821, 0.016);
 
-  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
-  let camAngle = 0.65, camHeight = 8.4, camDist = 17.8, focusKey = 'center';
+  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 240);
+  camera.position.set(11.5, 8.6, 13.8);
+
+  const controls = new THREE.OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.065;
+  controls.enablePan = true;
+  controls.minDistance = 3.2;
+  controls.maxDistance = 45;
+  controls.maxPolarAngle = Math.PI * 0.485;
+  controls.target.set(0, 1.0, 0);
 
   const composer = new THREE.EffectComposer(renderer);
   composer.addPass(new THREE.RenderPass(scene, camera));
-  composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.38, 0.5, 0.74));
+  const bloomPass = new THREE.UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.34, // glow strength
+    0.5,  // radius
+    0.82  // high threshold so non-glowing colored walls stay rich, not white
+  );
+  composer.addPass(bloomPass);
 
-  // --- 3. PROCEDURAL TEXTURES ---
+  let focusKey = 'center';
+  let lastFocusKey = 'center';
+
+  // --- 3. PROCEDURAL TEXTURES & COLORED ARCHITECTURAL PALETTE ---
   function makeTex(type) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512;
     const ctx = c.getContext('2d');
     if (type === 'grass') {
-      ctx.fillStyle = '#1e3a29'; ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#1f3d2b'; ctx.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 8500; i++) {
-        ctx.fillStyle = Math.random() > 0.5 ? '#284d37' : '#162c1f';
+        ctx.fillStyle = Math.random() > 0.5 ? '#2b543b' : '#162d20';
         ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 6);
       }
       for (let i = 0; i < 160; i++) {
@@ -344,16 +358,22 @@
         ctx.beginPath(); ctx.arc(Math.random() * 512, Math.random() * 512, 1.5, 0, Math.PI * 2); ctx.fill();
       }
     } else if (type === 'stone') {
-      ctx.fillStyle = '#787c82'; ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#6c7278'; ctx.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 5000; i++) {
-        const v = 95 + Math.floor(Math.random() * 60);
-        ctx.fillStyle = `rgb(${v},${v},${v + 4})`; ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+        const v = 80 + Math.floor(Math.random() * 52);
+        ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`; ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
       }
     } else if (type === 'wood') {
-      ctx.fillStyle = '#5c3d2e'; ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#6b4226'; ctx.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 1800; i++) {
-        ctx.fillStyle = Math.random() > 0.5 ? '#432818' : '#6f4e37';
+        ctx.fillStyle = Math.random() > 0.5 ? '#4a2c18' : '#855331';
         ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 30);
+      }
+    } else if (type === 'terracotta') {
+      ctx.fillStyle = '#b4533c'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2400; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#96402b' : '#cf674e';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 8, 5);
       }
     }
     const tex = new THREE.CanvasTexture(c);
@@ -361,31 +381,43 @@
     if (type === 'grass') tex.repeat.set(14, 14);
     return tex;
   }
-  const grassTex = makeTex('grass'), stoneTex = makeTex('stone'), woodTex = makeTex('wood');
+  const grassTex = makeTex('grass'), stoneTex = makeTex('stone'), woodTex = makeTex('wood'), terraTex = makeTex('terracotta');
+
+  const PALETTE = {
+    slate: new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x7b8a94, roughness: 0.78 }),
+    mossStone: new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x6f8574, roughness: 0.82 }),
+    cedar: new THREE.MeshStandardMaterial({ map: woodTex, color: 0xb67b56, roughness: 0.85 }),
+    terracotta: new THREE.MeshStandardMaterial({ map: terraTex, color: 0xd16b50, roughness: 0.76 }),
+    copper: new THREE.MeshStandardMaterial({ color: 0xc26d2d, metalness: 0.75, roughness: 0.28 }),
+    verdigris: new THREE.MeshStandardMaterial({ color: 0x3b8c7a, metalness: 0.45, roughness: 0.45 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x5eead4, transparent: true, opacity: 0.36, roughness: 0.15 }),
+    quartz: new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.9, roughness: 0.12 }),
+    warmWindow: new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+  };
 
   // --- 4. ENVIRONMENT ---
-  scene.add(new THREE.HemisphereLight(0xffe6b3, 0x1b3326, 0.95));
-  const sunLight = new THREE.DirectionalLight(0xffd28a, 1.35);
+  scene.add(new THREE.HemisphereLight(0xffdfad, 0x1b3326, 0.95));
+  const sunLight = new THREE.DirectionalLight(0xffcf87, 1.35);
   sunLight.position.set(16, 28, 12); sunLight.castShadow = true;
   scene.add(sunLight);
 
   const ground = new THREE.Mesh(new THREE.CircleGeometry(55, 64), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.9 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-  const plaza = new THREE.Mesh(new THREE.RingGeometry(2.2, 6.8, 32), new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.8 }));
+  const plaza = new THREE.Mesh(new THREE.RingGeometry(2.2, 6.8, 32), PALETTE.mossStone);
   plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.02; plaza.receiveShadow = true; scene.add(plaza);
 
-  const spring = new THREE.Mesh(new THREE.CircleGeometry(4.0, 48), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, roughness: 0.12, metalness: 0.45 }));
+  const spring = new THREE.Mesh(new THREE.CircleGeometry(4.0, 48), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, roughness: 0.14, metalness: 0.4 }));
   spring.rotation.x = -Math.PI / 2; spring.position.set(-5.2, 0.05, -2.5); scene.add(spring);
 
   const cymaticRings = [];
   for (let r = 1; r <= 4; r++) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.85, r * 0.85 + 0.06, 48), new THREE.MeshBasicMaterial({ color: 0xa5f3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.85, r * 0.85 + 0.06, 48), new THREE.MeshBasicMaterial({ color: 0x67e8f9, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(-5.2, 0.08, -2.5);
     scene.add(ring); cymaticRings.push(ring);
   }
 
-  const fireBase = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.25, 9), new THREE.MeshBasicMaterial({ color: 0xff8c42 }));
+  const fireBase = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.25, 9), new THREE.MeshBasicMaterial({ color: 0xff7b29 }));
   fireBase.position.set(4.8, 0.62, 3.2); scene.add(fireBase);
   const fireLight = new THREE.PointLight(0xff7b39, 2.3, 15);
   fireLight.position.set(4.8, 1.9, 3.2); scene.add(fireLight);
@@ -406,10 +438,11 @@
 
   function spawnTree(x, z) {
     const g = new THREE.Group();
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 2.3, 8), new THREE.MeshStandardMaterial({ map: woodTex }));
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 2.3, 8), PALETTE.cedar);
     t.position.y = 1.15; t.castShadow = true; g.add(t);
+    const tones = [0x1f5134, 0x2a6641, 0x387d52];
     for (let i = 0; i < 3; i++) {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(1.5 - i * 0.35, 2.0, 9), new THREE.MeshStandardMaterial({ color: 0x265336, roughness: 0.78 }));
+      const c = new THREE.Mesh(new THREE.ConeGeometry(1.5 - i * 0.35, 2.0, 9), new THREE.MeshStandardMaterial({ color: tones[i], roughness: 0.78 }));
       c.position.y = 2.5 + i * 1.1; c.castShadow = true; g.add(c);
     }
     g.position.set(x, 0, z); scene.add(g);
@@ -417,73 +450,64 @@
 
   function buildStructure(x, z, type) {
     const g = new THREE.Group();
-    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.75 });
-    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
-    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.22 });
-    const quartzMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, roughness: 0.1 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.42, roughness: 0.15 });
-    const warmWindow = new THREE.MeshBasicMaterial({ color: 0xfde68a });
-
     if (type === 'housing') {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.4, 2.6), stoneMat);
-      base.position.y = 0.2; g.add(base);
-      const walls = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.8, 2.2), woodMat);
-      walls.position.y = 1.3; g.add(walls);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.55, 1.5, 4), stoneMat);
-      roof.position.y = 2.95; roof.rotation.y = Math.PI / 4; g.add(roof);
-      const winL = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), warmWindow); winL.position.set(-0.65, 1.4, 1.12);
-      const winR = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), warmWindow); winR.position.set(0.65, 1.4, 1.12);
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.1, 0.08), stoneMat); door.position.set(0, 0.95, 1.1);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.4, 2.6), PALETTE.slate); base.position.y = 0.2; g.add(base);
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.8, 2.2), PALETTE.cedar); walls.position.y = 1.3; g.add(walls);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.55, 1.5, 4), PALETTE.terracotta); roof.position.y = 2.95; roof.rotation.y = Math.PI / 4; g.add(roof);
+      const winL = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), PALETTE.warmWindow); winL.position.set(-0.65, 1.4, 1.12);
+      const winR = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), PALETTE.warmWindow); winR.position.set(0.65, 1.4, 1.12);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.1, 0.08), PALETTE.copper); door.position.set(0, 0.95, 1.1);
       g.add(winL, winR, door);
     } else if (type === 'greenhouse') {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.35, 0.4, 16), stoneMat); base.position.y = 0.2; g.add(base);
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.0, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassMat); dome.position.y = 0.4; g.add(dome);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.35, 0.4, 16), PALETTE.mossStone); base.position.y = 0.2; g.add(base);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.0, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), PALETTE.glass); dome.position.y = 0.4; g.add(dome);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.0, 6), new THREE.MeshStandardMaterial({ color: 0x34d399 }));
+        const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.0, 6), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
         sprout.position.set(Math.cos(a) * 0.9, 0.9, Math.sin(a) * 0.9); g.add(sprout);
       }
     } else if (type === 'library') {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.4, 3.0), stoneMat); base.position.y = 0.2; g.add(base);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.6), stoneMat); body.position.y = 1.5; g.add(body);
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), copperMat); dome.position.y = 2.6; g.add(dome);
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), quartzMat); crystal.position.y = 4.3; g.add(crystal);
-      const doorway = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), warmWindow); doorway.position.set(0, 1.05, 1.32); g.add(doorway);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.4, 3.0), PALETTE.slate); base.position.y = 0.2; g.add(base);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.6), PALETTE.terracotta); body.position.y = 1.5; g.add(body);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), PALETTE.verdigris); dome.position.y = 2.6; g.add(dome);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), PALETTE.quartz); crystal.position.y = 4.3; g.add(crystal);
+      const doorway = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), PALETTE.warmWindow); doorway.position.set(0, 1.05, 1.32); g.add(doorway);
     } else if (type === 'tower') {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 4.8, 10), stoneMat); col.position.y = 2.4; g.add(col);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.6, 10), copperMat); cap.position.y = 5.6; g.add(cap);
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), quartzMat); orb.position.y = 6.7; g.add(orb);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 4.8, 10), PALETTE.slate); col.position.y = 2.4; g.add(col);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.6, 10), PALETTE.copper); cap.position.y = 5.6; g.add(cap);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), PALETTE.quartz); orb.position.y = 6.7; g.add(orb);
     } else if (type === 'hearth') {
-      const floor = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.75, 0.28, 12), stoneMat); floor.position.y = 0.14; g.add(floor);
+      const floor = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.75, 0.28, 12), PALETTE.mossStone); floor.position.y = 0.14; g.add(floor);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.4, 6), woodMat);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.4, 6), PALETTE.cedar);
         post.position.set(Math.cos(a) * 2.1, 1.35, Math.sin(a) * 2.1); g.add(post);
       }
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.2, 6), woodMat); roof.position.y = 3.1; g.add(roof);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 8), new THREE.MeshBasicMaterial({ color: 0xff8c42 })); flame.position.y = 0.7; g.add(flame);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.2, 6), PALETTE.terracotta); roof.position.y = 3.1; g.add(roof);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 8), new THREE.MeshBasicMaterial({ color: 0xff7b29 })); flame.position.y = 0.7; g.add(flame);
     } else if (type === 'garden') {
-      const bed = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.35, 16), stoneMat); bed.position.y = 0.175; g.add(bed);
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.35, 16), PALETTE.mossStone); bed.position.y = 0.175; g.add(bed);
+      const bloomColors = [0x10b981, 0xf59e0b, 0x38bdf8, 0xf472b6, 0xa78bfa, 0x34d399];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        const bush = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.7 }));
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), new THREE.MeshStandardMaterial({ color: bloomColors[i], roughness: 0.7 }));
         bush.position.set(Math.cos(a) * 1.15, 0.55, Math.sin(a) * 1.15); g.add(bush);
       }
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), quartzMat); crystal.position.y = 0.9; g.add(crystal);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), PALETTE.quartz); crystal.position.y = 0.9; g.add(crystal);
     } else if (type === 'arch') {
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 2.0), stoneMat); plinth.position.y = 0.175; g.add(plinth);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 2.0), PALETTE.slate); plinth.position.y = 0.175; g.add(plinth);
       [-1.1, 1.1].forEach(px => {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 2.7, 10), stoneMat);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 2.7, 10), PALETTE.mossStone);
         col.position.set(px, 1.6, 0); g.add(col);
       });
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 0.85), stoneMat); lintel.position.set(0, 3.2, 0);
-      const key = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), quartzMat); key.position.set(0, 3.9, 0);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 0.85), PALETTE.terracotta); lintel.position.set(0, 3.2, 0);
+      const key = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), PALETTE.quartz); key.position.set(0, 3.9, 0);
       g.add(lintel, key);
     } else {
-      const tier = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.85, 3.6, 8), stoneMat); tier.position.y = 1.8;
-      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 8, 24), copperMat);
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.85, 3.6, 8), PALETTE.verdigris); tier.position.y = 1.8;
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 8, 24), PALETTE.copper);
       coil.rotation.x = Math.PI / 2; coil.position.y = 2.8;
-      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), quartzMat); apex.position.y = 4.2;
+      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), PALETTE.quartz); apex.position.y = 4.2;
       g.add(tier, coil, apex);
     }
 
@@ -583,13 +607,12 @@
   function spawnCreationInScene(item) {
     if (sceneObjects[item.id]) scene.remove(sceneObjects[item.id].group);
     const g = new THREE.Group();
-    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.78 });
 
     if (item.category === 'building') {
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.34, 2.2), stoneMat);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.34, 2.2), PALETTE.slate);
       plinth.position.y = 0.17; g.add(plinth);
     } else if (item.category === 'plant') {
-      const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 0.28, 12), stoneMat);
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 0.28, 12), PALETTE.mossStone);
       bed.position.y = 0.14; g.add(bed);
     }
 
@@ -649,30 +672,29 @@
     closeEditorModal();
   }
 
-  // One-tap Auto-Tag for every character you already uploaded!
   async function autoTagSavedRoster() {
     let updated = 0;
     for (let i = 0; i < creations.length; i++) {
       const c = creations[i];
-      const key = (c.name || '').trim().toLowerCase();
-      const match = CHART_ROSTER[key];
+      const match = CHART_ROSTER[(c.name || '').trim().toLowerCase()];
       if (match) {
-        c.family = match.family;
-        c.typing = match.typing;
-        c.description = match.desc;
-        await dbPut(c);
-        spawnCreationInScene(c);
-        updated++;
+        c.family = match.family; c.typing = match.typing; c.description = match.desc;
+        await dbPut(c); spawnCreationInScene(c); updated++;
       }
     }
     openManageModal();
     updateFeed("Roster Auto-Tagged", `Updated ${updated} Character(s)`,
-      updated ? "Applied Family categories, typings, and chart descriptions automatically." : "No matching chart names found—double check spelling in Manage.");
+      updated ? "Applied Family categories, typings, and chart descriptions automatically." : "No matching chart names found—check spelling in Manage.");
   }
 
   function handleFocusChange(val) {
     focusKey = val;
-    if (val === 'center') return;
+    if (val === 'center') {
+      controls.target.set(0, 1.0, 0);
+      camera.position.set(11.5, 8.6, 13.8);
+      lastFocusKey = 'center';
+      return;
+    }
     const item = creations.find(c => c.id === val);
     if (item) {
       updateFeed(item.family || item.category, `${item.name}${item.typing ? ' · ' + item.typing : ''}`,
@@ -702,7 +724,7 @@
         <strong>${e.title}</strong>
         <p>${e.detail}</p>
       </div>
-    `).join('') : '<p style="font-size:0.82rem; color:#a3baa9;">No builds or research logged yet. Plant a seed to start your community ledger!</p>';
+    `).join('') : '<p style="font-size:0.82rem; color:#a3baa9;">No builds or research logged yet.</p>';
     document.getElementById('ledger-modal').classList.add('open');
   }
 
@@ -806,13 +828,11 @@
     const inp = document.getElementById('chat-input');
     const text = inp.value.trim();
     inp.value = '';
-
     let actionType = picker;
     if (picker === 'auto') {
       if (!text) return advanceAutonomousBuild();
       actionType = parseSeed(text).type;
     }
-
     if (actionType === 'research') {
       const topic = text || 'Natural herbal & acoustic harmony';
       logLedger('Research / Craft', topic, 'Added to the community study circle & archive.');
@@ -843,17 +863,7 @@
     updateFeed("Sanctuary Soundtrack", "Now Playing", f.name);
   }
 
-  // --- 8. TOUCH ORBIT & GROUNDED WALK/HOP ANIMATION LOOP ---
-  let dragging = false, lx = 0, ly = 0;
-  canvas.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
-  window.addEventListener('pointerup', () => dragging = false);
-  window.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    camAngle -= (e.clientX - lx) * 0.008;
-    camHeight = Math.max(2.5, Math.min(22, camHeight + (e.clientY - ly) * 0.05));
-    lx = e.clientX; ly = e.clientY;
-  });
-
+  // --- 8. GROUNDED WALK/HOP + ORBITCONTROLS + BLOOM LOOP ---
   let clock = 0;
   (function animate() {
     requestAnimationFrame(animate); clock += 0.025;
@@ -890,11 +900,20 @@
       }
     });
 
-    if (!dragging) camAngle += 0.001;
-    const tgt = (focusKey !== 'center' && sceneObjects[focusKey]) ? sceneObjects[focusKey].group.position : new THREE.Vector3(0, 1.2, 0);
-    const dist = focusKey === 'center' ? camDist : 6.2;
-    camera.position.set(tgt.x + Math.sin(camAngle) * dist, tgt.y + (focusKey === 'center' ? camHeight : 2.6), tgt.z + Math.cos(camAngle) * dist);
-    camera.lookAt(tgt.x, tgt.y + 0.5, tgt.z);
+    if (focusKey !== 'center' && sceneObjects[focusKey]) {
+      const pos = sceneObjects[focusKey].group.position;
+      const desiredTarget = new THREE.Vector3(pos.x, pos.y + 1.0, pos.z);
+      if (lastFocusKey !== focusKey) {
+        const offset = camera.position.clone().sub(controls.target).normalize().multiplyScalar(6.5);
+        camera.position.copy(desiredTarget).add(offset);
+        lastFocusKey = focusKey;
+      }
+      controls.target.lerp(desiredTarget, 0.08);
+    } else {
+      lastFocusKey = 'center';
+    }
+
+    controls.update();
     fireBase.scale.y = 0.9 + Math.sin(clock * 12) * 0.15;
     composer.render();
   })();
