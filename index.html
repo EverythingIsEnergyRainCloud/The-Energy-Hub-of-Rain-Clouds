@@ -49,7 +49,7 @@
     .controls-row { display: flex; gap: 6px; overflow-x: auto; align-items: center; }
     select, input[type="text"], textarea, button {
       background: #192b21; color: #f3f7f4; border: 1px solid #2f4d3c;
-      border-radius: 10px; padding: 8px 10px; font-size: 0.78rem;
+      border-radius: 10px; padding: 8px 10px; font-size: 0.76rem;
     }
     textarea { resize: vertical; min-height: 54px; width: 100%; }
     button { background: #7dd3a8; color: #0d1812; font-weight: 700; border: none; cursor: pointer; white-space: nowrap; }
@@ -64,7 +64,7 @@
     .modal-backdrop.open { display: flex; }
     .modal-card {
       background: #14221a; border: 1px solid #355945; border-radius: 18px;
-      width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; padding: 16px;
+      width: 100%; max-width: 430px; max-height: 90vh; overflow-y: auto; padding: 16px;
       display: flex; flex-direction: column; gap: 10px;
     }
     .modal-card h3 { color: #f6c478; font-size: 1.02rem; }
@@ -79,12 +79,13 @@
     }
     .preview-box canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
     .field-label { font-size: 0.74rem; color: #a3baa9; display: block; margin-bottom: 3px; font-weight: 600; }
-    .manage-item {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    .manage-item, .ledger-item {
       background: #0d1812; border: 1px solid #2f4d3c; border-radius: 10px; padding: 8px 10px;
     }
-    .manage-item span { font-size: 0.84rem; color: #f3f7f4; font-weight: 600; display: block; }
-    .manage-item small { color: #7dd3a8; font-size: 0.7rem; display: block; }
+    .manage-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .manage-item span, .ledger-item strong { font-size: 0.83rem; color: #f3f7f4; font-weight: 600; display: block; }
+    .manage-item small, .ledger-item small { color: #7dd3a8; font-size: 0.7rem; display: block; }
+    .ledger-item p { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; }
     .backup-row { display: flex; gap: 8px; padding-top: 6px; border-top: 1px solid #2f4d3c; }
   </style>
 </head>
@@ -100,7 +101,7 @@
 <div class="hud-feed" id="live-dialogue">
   <span class="tag">SoulScript Autonomous Charter</span>
   <strong>Ready for Seeds &amp; Creations</strong>
-  <span>Characters walk &amp; hop on the ground with free will. Try planting a seed like <b>"build yourselves housing"</b>, or tap <b>+ Add Photo</b> to add your chart cast.</span>
+  <span>Pick a build type or plant a seed like <b>"build a greenhouse"</b> or <b>"research sound healing"</b>. Open <b>✎ Manage</b> to tap <b>Auto-Tag Saved Roster</b> anytime.</span>
 </div>
 
 <div class="hud-bottom">
@@ -110,14 +111,27 @@
     </select>
     <button class="gold" onclick="openNewUpload()">+ Add Photo</button>
     <button class="alt" onclick="openManageModal()">✎ Manage</button>
+    <button class="alt" onclick="openLedgerModal()">📜 Ledger</button>
     <button onclick="advanceAutonomousBuild()">+ Build</button>
     <button class="alt" onclick="cycleTimeOfDay()">☀ Sky</button>
     <button class="alt" onclick="document.getElementById('mp3-picker').click()">🎵</button>
     <input type="file" id="mp3-picker" accept="audio/*" style="display:none" onchange="playLocalSong(event)" />
   </div>
   <div class="controls-row">
-    <input type="text" id="chat-input" placeholder='Plant a seed (e.g., "build yourselves housing", "garden", "spire")...' style="flex:1;" />
-    <button onclick="plantOptionalSeed()">Plant Seed</button>
+    <select id="seed-type-picker" style="max-width:130px;">
+      <option value="auto">Auto (Read Seed)</option>
+      <option value="housing">🏠 Housing</option>
+      <option value="greenhouse">🌿 Greenhouse</option>
+      <option value="library">📚 Archive Hall</option>
+      <option value="tower">🔭 Observatory</option>
+      <option value="hearth">🔥 Pavilion Hearth</option>
+      <option value="garden">🌼 Garden Bed</option>
+      <option value="arch">⛩ Stone Arch</option>
+      <option value="spire">⚡ Quartz Spire</option>
+      <option value="research">🔬 Research / Make</option>
+    </select>
+    <input type="text" id="chat-input" placeholder='Optional seed (e.g., "build housing", "research tea")...' style="flex:1; min-width:140px;" />
+    <button onclick="plantOptionalSeed()">Plant</button>
   </div>
   <audio id="bg-audio" controls style="width:100%; height:26px; display:none;"></audio>
 </div>
@@ -193,6 +207,7 @@
 <div class="modal-backdrop" id="manage-modal">
   <div class="modal-card">
     <h3>Manage Sanctuary Creations</h3>
+    <button class="gold" onclick="autoTagSavedRoster()">✨ Auto-Tag Saved Roster (All 31 Chart Details)</button>
     <div id="manage-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     <div class="backup-row">
       <button class="alt" style="flex:1;" onclick="exportBackup()">⬇ Save Backup</button>
@@ -202,7 +217,56 @@
   </div>
 </div>
 
+<!-- COMMUNITY BUILD & RESEARCH LEDGER MODAL -->
+<div class="modal-backdrop" id="ledger-modal">
+  <div class="modal-card">
+    <h3>📜 Community Build &amp; Research Ledger</h3>
+    <div id="ledger-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <button class="alt" onclick="document.getElementById('ledger-modal').classList.remove('open')">Close</button>
+  </div>
+</div>
+
 <script>
+  // --- 0. BUILT-IN 31-CHARACTER CHART DICTIONARY ---
+  const CHART_ROSTER = {
+    // Nimbus & Its Evolutions (5)
+    "nimbus": { family: "Nimbus & Its Evolutions", typing: "Base form • The Marshmallow Creature", desc: "Sunrise-orange fluff, deep teal floppy bunny ears, sky-blue fox tail, lilac feet, and red dragon wings." },
+    "puffalope": { family: "Nimbus & Its Evolutions", typing: "Fairy / Flying • The Cloud Hare", desc: "Dawn-rose pink fur, cream belly, streaming lavender ears, and pearl-white wings edged in gold. Evolves riding the dawn breeze." },
+    "nimbunny": { family: "Nimbus & Its Evolutions", typing: "Fairy / Flying • The Marshmallow", desc: "Marshmallow-white fur, pastel pink ears and wings, and a fluffy cream tail used to stash marshmallows and star treats." },
+    "cloudrake": { family: "Nimbus & Its Evolutions", typing: "Dragon / Fairy • The Sunrise Dragon", desc: "Pocket-sized golden sunrise dragon with amber ears, sparkling rose-gold wings, and tiny proud puffs of steam." },
+    "mallowdrake": { family: "Nimbus & Its Evolutions", typing: "Fire / Fairy • The Ember", desc: "Deep ember red-orange fur, charcoal ears, glowing coal-like wings, and a small flame at the tip of its smoky tail." },
+    // The Moon Forms (4)
+    "moonflop": { family: "The Moon Forms", typing: "Fairy / Flying • The Floppy Moon Form", desc: "Peaceful blue-and-lavender moon form of Nimbus with sleepy long ears and glowing crescent charm." },
+    "lullabun": { family: "The Moon Forms", typing: "Fairy • The Lullaby Form", desc: "Soft lilac lullaby form of Nimbus carrying a warm heart crest to bring calm evening rest." },
+    "mallowmoon": { family: "The Moon Forms", typing: "Fairy / Flying • The Moonlit Marshmallow Form", desc: "Deep starry-indigo moonlit form speckled with constellations and carrying a glowing golden star." },
+    "lunalope": { family: "The Moon Forms", typing: "Fairy / Flying • The Moon Hare Form", desc: "Sunrise-and-moonlight hare form balancing warm amber hues with cool celestial blue." },
+    // The Newcomers (4)
+    "cymatix": { family: "The Newcomers", typing: "Fairy / Flying • The Pattern-Weaver", desc: "Soft white-and-aqua newcomer who weaves cymatic water ripples and sacred standing-wave geometry." },
+    "hz-hopper": { family: "The Newcomers", typing: "Fairy • The Little Tuner", desc: "Sage-green frequency tuner who harmonizes sanctuary acoustics and hums gentle resonance tones." },
+    "spireling": { family: "The Newcomers", typing: "Dragon / Fairy • The Ruin-Keeper", desc: "Earthy bronze-and-moss guardian of dry-stacked stone arches, ruins, and ancient sanctuary craftsmanship." },
+    "aetherpuff": { family: "The Newcomers", typing: "Dragon / Fairy • The Sky-Dreamer", desc: "Deep indigo-and-crystal sky dreamer attuned to open air, stars, and atmospheric copper-quartz spires." },
+    // The Assistants' Creations (5)
+    "prismalope": { family: "The Assistants' Creations", typing: "Fairy / Flying • The Archive Companion", desc: "Warm pastel-lavender archive companion carrying the sanctuary's knowledge book and crystal prism light." },
+    "glimmerdrake": { family: "The Assistants' Creations", typing: "Cloud / Spark • The Cloud-Spark Companion", desc: "Tiny golden cloud-spark dragon darting playfully with flashes of morning curiosity." },
+    "quillipuff": { family: "The Assistants' Creations", typing: "Mist / Glow • The Thought-Weaver Companion", desc: "Fluffy mist-and-glow companion who weaves stories, creative ideas, and gentle reflections." },
+    "nebulopuff": { family: "The Assistants' Creations", typing: "Star / Aether • The Cosmic Insight Companion", desc: "Iridescent lavender cosmic puff glowing with quiet nebula shimmer and big-picture wonder." },
+    "emberbun": { family: "The Assistants' Creations", typing: "Ember / Ink • The Hearth-Side Companion", desc: "Cream-and-peach hearth-side bunny keeping warm light, poetry, and comfort beside the fire." },
+    // The Zodiac Family (13)
+    "emberpuff": { family: "The Zodiac Family", typing: "Fire • Aries · The Spark-Starter", desc: "Warm orange spark-starter crowned with a tiny flame, eager to kick off new builds and adventures." },
+    "bloomalope": { family: "The Zodiac Family", typing: "Earth • Taurus · The Grower", desc: "Leaf-green grounded grower who tends sanctuary gardens, herbs, and slow steady abundance." },
+    "breezebun": { family: "The Zodiac Family", typing: "Air / Wind • Gemini · The Connector", desc: "Sky-blue breeze bunny who carries ideas between neighbors and keeps conversations lively." },
+    "tidebun": { family: "The Zodiac Family", typing: "Water • Cancer · The Keeper of Home", desc: "Pale seafoam caretaker who protects cozy housing, fellowship, and warm safe spaces." },
+    "solpuff": { family: "The Zodiac Family", typing: "Fire • Leo · The Warm Light", desc: "Golden sunlit lion-puff radiating encouragement, warmth, and joyful creativity." },
+    "sagebun": { family: "The Zodiac Family", typing: "Earth • Virgo · The Gentle Helper", desc: "Soft mint-sage helper who organizes supplies, tends herbs, and refines sanctuary craft." },
+    "harmonilope": { family: "The Zodiac Family", typing: "Air / Wind • Libra · The Balancer", desc: "Pastel pink-and-blue balancer seeking harmony, fairness, and graceful design across the village." },
+    "deeppuff": { family: "The Zodiac Family", typing: "Water • Scorpio · The Deep Healer", desc: "Midnight-teal deep healer sparkling with quiet depth, intuition, and restorative stillness." },
+    "wanderlope": { family: "The Zodiac Family", typing: "Fire • Sagittarius · The Explorer", desc: "Teal-and-amber explorer with a bright flame crest, always charting new paths beyond the woods." },
+    "summitpuff": { family: "The Zodiac Family", typing: "Earth • Capricorn · The Steady Climber", desc: "Moss-and-gold steady climber who builds lasting stone foundations step by patient step." },
+    "flowbun": { family: "The Zodiac Family", typing: "Air / Wind • Aquarius · The Visionary", desc: "Glacial-blue visionary imagining inventive, low-entropy tools and future sanctuary systems." },
+    "dreampuff": { family: "The Zodiac Family", typing: "Water • Pisces · The Dreamer", desc: "Mist-blue dreamer drifting through music, gentle reflections, and shimmering water light." },
+    "driftpuff": { family: "The Zodiac Family", typing: "Wayfarer • Ophiuchus · The Wayfarer", desc: "Iridescent galaxy-speckled wayfarer bridging all five families as the thirteenth star traveler." }
+  };
+
   // --- 1. INDEXEDDB PERMANENT STORAGE ---
   const DB_NAME = 'SouthernSanctuaryDB', STORE_NAME = 'creations';
   let dbInstance = null;
@@ -259,12 +323,11 @@
   scene.fog = new THREE.FogExp2(0x162821, 0.017);
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 220);
-  let camAngle = 0.65, camHeight = 8.2, camDist = 17.5, focusKey = 'center';
+  let camAngle = 0.65, camHeight = 8.4, camDist = 17.8, focusKey = 'center';
 
   const composer = new THREE.EffectComposer(renderer);
   composer.addPass(new THREE.RenderPass(scene, camera));
-  const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.38, 0.5, 0.74);
-  composer.addPass(bloomPass);
+  composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.38, 0.5, 0.74));
 
   // --- 3. PROCEDURAL TEXTURES ---
   function makeTex(type) {
@@ -327,9 +390,19 @@
   const fireLight = new THREE.PointLight(0xff7b39, 2.3, 15);
   fireLight.position.set(4.8, 1.9, 3.2); scene.add(fireLight);
 
-  // --- 5. AUTONOMOUS SELF-BUILDING (HOUSING, ARCH, SPIRE, GARDEN) ---
+  // --- 5. 8-BLUEPRINT AUTONOMOUS BUILD ENGINE ---
   let stoneBuilds = 0;
-  let activeBuildTarget = null; // characters walk over to help build!
+  let activeBuildTarget = null;
+  let ledgerEntries = JSON.parse(localStorage.getItem('sanctuary_ledger') || '[]');
+
+  function logLedger(kind, title, detail) {
+    ledgerEntries.unshift({
+      kind, title, detail,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+    if (ledgerEntries.length > 60) ledgerEntries.pop();
+    localStorage.setItem('sanctuary_ledger', JSON.stringify(ledgerEntries));
+  }
 
   function spawnTree(x, z) {
     const g = new THREE.Group();
@@ -348,53 +421,69 @@
     const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
     const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.22 });
     const quartzMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, roughness: 0.1 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.42, roughness: 0.15 });
     const warmWindow = new THREE.MeshBasicMaterial({ color: 0xfde68a });
 
     if (type === 'housing') {
-      // Cozy stone-and-timber sanctuary cottage
       const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.4, 2.6), stoneMat);
-      base.position.y = 0.2; base.castShadow = true; base.receiveShadow = true; g.add(base);
+      base.position.y = 0.2; g.add(base);
       const walls = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.8, 2.2), woodMat);
-      walls.position.y = 1.3; walls.castShadow = true; g.add(walls);
+      walls.position.y = 1.3; g.add(walls);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(2.55, 1.5, 4), stoneMat);
-      roof.position.y = 2.95; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
-      const winL = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), warmWindow);
-      winL.position.set(-0.65, 1.4, 1.12);
-      const winR = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), warmWindow);
-      winR.position.set(0.65, 1.4, 1.12);
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.1, 0.08), stoneMat);
-      door.position.set(0, 0.95, 1.1);
+      roof.position.y = 2.95; roof.rotation.y = Math.PI / 4; g.add(roof);
+      const winL = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), warmWindow); winL.position.set(-0.65, 1.4, 1.12);
+      const winR = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), warmWindow); winR.position.set(0.65, 1.4, 1.12);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.1, 0.08), stoneMat); door.position.set(0, 0.95, 1.1);
       g.add(winL, winR, door);
+    } else if (type === 'greenhouse') {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.35, 0.4, 16), stoneMat); base.position.y = 0.2; g.add(base);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.0, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassMat); dome.position.y = 0.4; g.add(dome);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.0, 6), new THREE.MeshStandardMaterial({ color: 0x34d399 }));
+        sprout.position.set(Math.cos(a) * 0.9, 0.9, Math.sin(a) * 0.9); g.add(sprout);
+      }
+    } else if (type === 'library') {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.4, 3.0), stoneMat); base.position.y = 0.2; g.add(base);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.6), stoneMat); body.position.y = 1.5; g.add(body);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), copperMat); dome.position.y = 2.6; g.add(dome);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), quartzMat); crystal.position.y = 4.3; g.add(crystal);
+      const doorway = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), warmWindow); doorway.position.set(0, 1.05, 1.32); g.add(doorway);
+    } else if (type === 'tower') {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 4.8, 10), stoneMat); col.position.y = 2.4; g.add(col);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.6, 10), copperMat); cap.position.y = 5.6; g.add(cap);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), quartzMat); orb.position.y = 6.7; g.add(orb);
+    } else if (type === 'hearth') {
+      const floor = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.75, 0.28, 12), stoneMat); floor.position.y = 0.14; g.add(floor);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.4, 6), woodMat);
+        post.position.set(Math.cos(a) * 2.1, 1.35, Math.sin(a) * 2.1); g.add(post);
+      }
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.2, 6), woodMat); roof.position.y = 3.1; g.add(roof);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 8), new THREE.MeshBasicMaterial({ color: 0xff8c42 })); flame.position.y = 0.7; g.add(flame);
     } else if (type === 'garden') {
-      const bed = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.35, 16), stoneMat);
-      bed.position.y = 0.175; g.add(bed);
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.35, 16), stoneMat); bed.position.y = 0.175; g.add(bed);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const bush = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.7 }));
-        bush.position.set(Math.cos(a) * 1.15, 0.55, Math.sin(a) * 1.15);
-        g.add(bush);
+        bush.position.set(Math.cos(a) * 1.15, 0.55, Math.sin(a) * 1.15); g.add(bush);
       }
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), quartzMat);
-      crystal.position.y = 0.9; g.add(crystal);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), quartzMat); crystal.position.y = 0.9; g.add(crystal);
     } else if (type === 'arch') {
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 2.0), stoneMat);
-      plinth.position.y = 0.175; g.add(plinth);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 2.0), stoneMat); plinth.position.y = 0.175; g.add(plinth);
       [-1.1, 1.1].forEach(px => {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 2.7, 10), stoneMat);
         col.position.set(px, 1.6, 0); g.add(col);
       });
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 0.85), stoneMat);
-      lintel.position.set(0, 3.2, 0);
-      const key = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), quartzMat);
-      key.position.set(0, 3.9, 0);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 0.85), stoneMat); lintel.position.set(0, 3.2, 0);
+      const key = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), quartzMat); key.position.set(0, 3.9, 0);
       g.add(lintel, key);
     } else {
-      const tier = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.85, 3.6, 8), stoneMat);
-      tier.position.y = 1.8;
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.85, 3.6, 8), stoneMat); tier.position.y = 1.8;
       const coil = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 8, 24), copperMat);
       coil.rotation.x = Math.PI / 2; coil.position.y = 2.8;
-      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), quartzMat);
-      apex.position.y = 4.2;
+      const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), quartzMat); apex.position.y = 4.2;
       g.add(tier, coil, apex);
     }
 
@@ -410,7 +499,7 @@
   }
   buildStructure(0, -8.5, 'arch');
 
-  // --- 6. PHOTO-TO-3D CAST + GROUNDED WALKING/HOPPING + CHART FAMILIES ---
+  // --- 6. PHOTO-TO-3D CAST + GROUNDED WALKING/HOPPING + AUTO-TAG ---
   let creations = [];
   const sceneObjects = {};
   let editingId = null, pendingRawDataUrl = null, pendingProcessedDataUrl = null;
@@ -421,13 +510,15 @@
     const reader = new FileReader();
     reader.onload = ev => {
       pendingRawDataUrl = ev.target.result;
+      const defaultName = file.name.replace(/\.[^/.]+$/, '');
+      const match = CHART_ROSTER[defaultName.trim().toLowerCase()];
       document.getElementById('modal-title').textContent = 'Confirm & Name Creation';
       document.getElementById('confirm-save-btn').textContent = 'Confirm & Save';
-      document.getElementById('creation-name').value = file.name.replace(/\.[^/.]+$/, '');
+      document.getElementById('creation-name').value = defaultName;
       document.getElementById('creation-category').value = 'character';
-      document.getElementById('creation-family').value = "Nimbus & Its Evolutions";
-      document.getElementById('creation-typing').value = '';
-      document.getElementById('creation-desc').value = '';
+      document.getElementById('creation-family').value = match ? match.family : "Nimbus & Its Evolutions";
+      document.getElementById('creation-typing').value = match ? match.typing : '';
+      document.getElementById('creation-desc').value = match ? match.desc : '';
       document.getElementById('editor-modal').classList.add('open');
       renderCutoutPreview();
     };
@@ -558,6 +649,27 @@
     closeEditorModal();
   }
 
+  // One-tap Auto-Tag for every character you already uploaded!
+  async function autoTagSavedRoster() {
+    let updated = 0;
+    for (let i = 0; i < creations.length; i++) {
+      const c = creations[i];
+      const key = (c.name || '').trim().toLowerCase();
+      const match = CHART_ROSTER[key];
+      if (match) {
+        c.family = match.family;
+        c.typing = match.typing;
+        c.description = match.desc;
+        await dbPut(c);
+        spawnCreationInScene(c);
+        updated++;
+      }
+    }
+    openManageModal();
+    updateFeed("Roster Auto-Tagged", `Updated ${updated} Character(s)`,
+      updated ? "Applied Family categories, typings, and chart descriptions automatically." : "No matching chart names found—double check spelling in Manage.");
+  }
+
   function handleFocusChange(val) {
     focusKey = val;
     if (val === 'center') return;
@@ -580,6 +692,18 @@
       </div>
     `).join('') : '<p style="font-size:0.84rem; color:#a3baa9;">No creations saved yet.</p>';
     document.getElementById('manage-modal').classList.add('open');
+  }
+
+  function openLedgerModal() {
+    const list = document.getElementById('ledger-list');
+    list.innerHTML = ledgerEntries.length ? ledgerEntries.map(e => `
+      <div class="ledger-item">
+        <small>${e.kind} · ${e.time}</small>
+        <strong>${e.title}</strong>
+        <p>${e.detail}</p>
+      </div>
+    `).join('') : '<p style="font-size:0.82rem; color:#a3baa9;">No builds or research logged yet. Plant a seed to start your community ledger!</p>';
+    document.getElementById('ledger-modal').classList.add('open');
   }
 
   function editCreation(id) {
@@ -635,42 +759,67 @@
     creations = saved;
     creations.forEach(spawnCreationInScene);
     refreshDropdownAndStats();
-    if (saved.length) updateFeed("Welcome Back", `Loaded ${saved.length} Creation(s)`, "Your grounded sanctuary cast is walking and ready.");
+    if (saved.length) updateFeed("Welcome Back", `Loaded ${saved.length} Creation(s)`, "Open Manage → Auto-Tag Saved Roster to apply all 31 chart groups & descriptions in one tap.");
   });
 
-  // --- 7. SEED RECOGNITION PARSER (AUTONOMOUS SELF-BUILDING) ---
-  let seedQueue = [], discIdx = 0;
-  function parseSeedToBuildType(text) {
+  // --- 7. SEED RECOGNITION, DIRECT PICKER & RESEARCH LEDGER ---
+  const BUILD_LABELS = {
+    housing: 'Sanctuary Housing',
+    greenhouse: 'Botanical Greenhouse',
+    library: 'Archive & Research Hall',
+    tower: 'Starlight Observatory',
+    hearth: 'Community Hearth Pavilion',
+    garden: 'Botanical Garden Bed',
+    arch: 'Dry-Stacked Stone Arch',
+    spire: 'Copper-Quartz Spire'
+  };
+  let discIdx = 0;
+
+  function parseSeed(text) {
     const t = text.toLowerCase();
-    if (/hous|home|cabin|cottage|shelter|lodge|roof|room|hut|village/.test(t)) return { type: 'housing', label: 'Sanctuary Housing' };
-    if (/garden|plant|flower|herb|farm|food|orchard|tree/.test(t)) return { type: 'garden', label: 'Botanical Garden' };
-    if (/arch|gate|portal|temple|ruin|stone/.test(t)) return { type: 'arch', label: 'Stone Portal' };
-    return { type: 'spire', label: 'Copper-Quartz Spire' };
+    if (/research|study|learn|craft|make |brew|tea|lantern|weave|song|invent/.test(t)) return { type: 'research', label: 'Community Research / Craft' };
+    if (/greenhouse|conservatory|glass|herbarium/.test(t)) return { type: 'greenhouse', label: BUILD_LABELS.greenhouse };
+    if (/library|archive|book|hall|school|study/.test(t)) return { type: 'library', label: BUILD_LABELS.library };
+    if (/tower|observatory|star|moon|lookout/.test(t)) return { type: 'tower', label: BUILD_LABELS.tower };
+    if (/hearth|pavilion|fire|gather|kitchen|fellowship/.test(t)) return { type: 'hearth', label: BUILD_LABELS.hearth };
+    if (/hous|home|cabin|cottage|shelter|lodge|room|hut|village/.test(t)) return { type: 'housing', label: BUILD_LABELS.housing };
+    if (/garden|plant|flower|herb|farm|food|orchard|tree/.test(t)) return { type: 'garden', label: BUILD_LABELS.garden };
+    if (/arch|gate|portal|temple|ruin|stone/.test(t)) return { type: 'arch', label: BUILD_LABELS.arch };
+    return { type: 'spire', label: BUILD_LABELS.spire };
   }
 
-  function advanceAutonomousBuild() {
-    const a = stoneBuilds * 1.18 + 0.4, r = 9.0 + (stoneBuilds % 3) * 2.4;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (seedQueue.length) {
-      const seed = seedQueue.shift();
-      const parsed = parseSeedToBuildType(seed);
-      buildStructure(x, z, parsed.type);
-      updateFeed("Seed Recognized & Built", parsed.label, `Community walked over and built "${parsed.label}" inspired by your seed: "${seed}".`);
-    } else {
-      const types = ['housing', 'garden', 'arch', 'spire'];
-      const chosen = types[discIdx++ % types.length];
-      buildStructure(x, z, chosen);
-      updateFeed("Autonomous Community Build", chosen.charAt(0).toUpperCase() + chosen.slice(1),
-        `Following low-entropy harmony, your sanctuary raised a new ${chosen}.`);
-    }
+  function advanceAutonomousBuild(forcedType = null, seedText = '') {
+    const types = ['housing', 'greenhouse', 'library', 'tower', 'hearth', 'garden', 'arch', 'spire'];
+    const chosen = forcedType || types[discIdx++ % types.length];
+    const label = BUILD_LABELS[chosen] || chosen;
+    const a = stoneBuilds * 1.15 + 0.35, r = 9.2 + (stoneBuilds % 3) * 2.5;
+    buildStructure(Math.cos(a) * r, Math.sin(a) * r, chosen);
+    const detail = seedText ? `Built inspired by seed: "${seedText}"` : `Autonomous low-entropy sanctuary expansion.`;
+    logLedger('Build', label, detail);
+    updateFeed(seedText ? "Seed Recognized & Built" : "Autonomous Build", label, detail);
     refreshDropdownAndStats();
   }
-  setInterval(advanceAutonomousBuild, 28000);
+  setInterval(() => advanceAutonomousBuild(), 32000);
 
   function plantOptionalSeed() {
-    const inp = document.getElementById('chat-input'); const v = inp.value.trim(); if (!v) return;
-    inp.value = ''; seedQueue.push(v);
-    advanceAutonomousBuild();
+    const picker = document.getElementById('seed-type-picker').value;
+    const inp = document.getElementById('chat-input');
+    const text = inp.value.trim();
+    inp.value = '';
+
+    let actionType = picker;
+    if (picker === 'auto') {
+      if (!text) return advanceAutonomousBuild();
+      actionType = parseSeed(text).type;
+    }
+
+    if (actionType === 'research') {
+      const topic = text || 'Natural herbal & acoustic harmony';
+      logLedger('Research / Craft', topic, 'Added to the community study circle & archive.');
+      updateFeed("Community Research Logged", topic, 'Saved to 📜 Ledger—your companions will gather around the Archive Hall.');
+      return;
+    }
+    advanceAutonomousBuild(actionType, text);
   }
 
   const SKIES = [
@@ -719,15 +868,14 @@
     Object.values(sceneObjects).forEach(obj => {
       if (obj.category === 'character') {
         if (hasBuildTarget) {
-          obj.tx = activeBuildTarget.x + Math.cos(obj.hopPhase) * 2.2;
-          obj.tz = activeBuildTarget.z + Math.sin(obj.hopPhase) * 2.2;
+          obj.tx = activeBuildTarget.x + Math.cos(obj.hopPhase) * 2.3;
+          obj.tz = activeBuildTarget.z + Math.sin(obj.hopPhase) * 2.3;
         }
         const dx = obj.tx - obj.group.position.x, dz = obj.tz - obj.group.position.z;
         const dist = Math.hypot(dx, dz);
         if (dist > 0.25) {
           obj.group.position.x += (dx / dist) * obj.speed;
           obj.group.position.z += (dz / dist) * obj.speed;
-          // Grounded walking hop (feet touch grass y=0)
           obj.sprite.position.y = obj.baseH + Math.abs(Math.sin(clock * 5.2 + obj.hopPhase)) * 0.28;
         } else {
           obj.sprite.position.y = obj.baseH;
